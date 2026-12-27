@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>GPX test</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;padding:32px 20px;font:17px/1.5 system-ui,sans-serif}
+h1{font-size:28px;line-height:1.15;margin:0 0 8px}
+button,a.b{display:block;width:100%;min-height:52px;margin:12px 0;padding:12px;border:2px solid #0b57d0;border-radius:12px;background:none;color:light-dark(#0b57d0,#a8c7fa);font:600 17px/1.5 system-ui,sans-serif;text-align:center;text-decoration:none}
+button.main{background:#0b57d0;color:#fff}
+button:disabled{opacity:.5}
+small{font-size:14px}
+</style></head><body>
+<h1>Centennial Square to UVic</h1>
+<p>A 7.5 km test route, only for checking that the file reaches your ride app. It has not been checked for traffic.</p>
+<button id="share" class="main" disabled>1. Send to ride app</button>
+<button id="share2" disabled>2. Send another way</button>
+<a class="b" id="dl" href="quiet-ride-test.gpx" download="quiet-ride-test.gpx">3. Download the file</a>
+<p id="status" role="status">Loading the route…</p>
+<p><small>Route by BRouter. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small></p>
+<script>
+const $ = id => document.getElementById(id);
+const say = text => { $('status').textContent = text; };
+const NAME = 'quiet-ride-test.gpx';
+
+// The two buttons differ only in the file type given to the share menu,
+// because WebKit bug 261498 may be hiding apps based on that type.
+function wire(id, type, text) {
+  const files = [new File([text], NAME, { type })];
+  if (!navigator.canShare || !navigator.canShare({ files })) return false;
+  $(id).disabled = false;
+  $(id).onclick = async () => {
+    try {
+      await navigator.share({ files });
+      say('The share menu finished.');
+    } catch (e) {
+      say(e.name === 'AbortError' ? 'The share menu was closed.' : 'Sharing failed: ' + e.name + ' ' + e.message);
+    }
+  };
+  return true;
+}
+
+// Loaded up front: Safari only allows sharing straight after a tap.
+fetch(NAME).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(text => {
+  const a = wire('share', 'application/gpx+xml', text);
+  const b = wire('share2', 'application/octet-stream', text);
+  say(a || b ? 'Ready.' : 'This browser can\'t share this file. Use button 3.');
+}).catch(e => say('The route did not load: ' + e.message));
+</script></body></html>
