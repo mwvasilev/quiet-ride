@@ -3,6 +3,7 @@ import { createMap, LEVELS, levelOf } from './map.js';
 import { placeSearch } from './places.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
+import { rideScreen } from './ride.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -29,9 +30,9 @@ const share = (part, whole) => {
 
 // Choices are remembered on this phone. Places are not.
 const SAVED = 'quiet-ride-choices';
-const choices = { ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
+const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
 const spots = { start: null, end: null }; // { at, name }
-let here = null, region, map, search, seed = 1, stretch = false;
+let here = null, region, map, ride, search, seed = 1, stretch = false;
 
 function read() {
   try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; }
@@ -330,11 +331,9 @@ function detail(r) {
     el('h2', { textContent: r.title }),
     el('p', { className: 'fine', textContent: [distance(r.metres), `${Math.round(r.up)} m up`, loose >= 15 && `${distance(loose)} ${r.rough ? 'rough or gravel' : 'gravel'}`].filter(Boolean).join(', ') }),
     mix, key,
-    el('div', { className: 'actions' }, download(r)), // the main thing to do with a ride goes here
-    el('div', { className: 'after' },
-      el('button', { type: 'button', className: 'quiet', id: 'how', textContent: 'How to open it', onclick: () => { $('how-to').hidden = !$('how-to').hidden; } }),
+    el('div', { className: 'actions' }, el('button', { type: 'button', className: 'main', id: 'go', textContent: 'Start ride', onclick: () => ride.start(r) })),
+    el('div', { className: 'after' }, download(r),
       el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
-    el('p', { className: 'fine', id: 'how-to', hidden: true, textContent: 'In Files, hold the file, choose Open With and pick cycle.travel. It can swap a street or two, so check its line against this one.' }),
     notes.length ? fold('Heads up', ...notes) : null,
     fold('Hills', hill(r)),
     fold('Roads and how sure this is',
@@ -385,8 +384,7 @@ function hill(r) {
 
 function download(r) {
   const name = `${r.title}, ${distance(r.metres)}`;
-  const button = el('button', { type: 'button', className: 'main', id: 'gpx', textContent: 'Download route (GPX)' });
-  button.style.width = '100%';
+  const button = el('button', { type: 'button', className: 'quiet', id: 'gpx', textContent: 'Save as a GPX file' });
   button.addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([toGpx(name, r.points)], { type: 'application/gpx+xml' }));
     const link = el('a', { href: url, download: `${name.replace(/[^\w .-]+/g, '')}.gpx` });
@@ -408,6 +406,15 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
     onPick: (which, at) => { if (form.hidden) back(); setSpot(which, { at, name: 'Spot on the map' }); },
     onChoose: (i) => pick(i),
   });
+  ride = rideScreen({ map, distance, duration,
+    voice: { get: () => choices.voice, set: (on) => { choices.voice = on; save(); } },
+    onEnd: () => (rides.length ? pick(chosen, true) : map.draw([], 0)) });
+  const unfinished = ride.unfinished();
+  if (unfinished) {
+    $('resume').hidden = false;
+    $('carry-on').onclick = () => { $('resume').hidden = true; unfinished.carryOn(); };
+    $('drop').onclick = () => { $('resume').hidden = true; unfinished.forget(); };
+  }
   show();
   const absolute = (path) => new URL(path, document.baseURI).href;
   worker.postMessage({ load: { graph: absolute(region.graph), places: absolute(region.places) } });
@@ -415,7 +422,7 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
   search = placeSearch(places, addresses);
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
-  if (here) map.go(here, 13);
+  if (here && $('ride').hidden) map.go(here, 13);
   else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
   if (problem.startsWith('You’re outside')) say(problem);
 })().catch((error) => { console.error(error); say('The map didn’t load. Check your connection and reload the page.'); });

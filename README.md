@@ -2,7 +2,7 @@
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
 where to (or nowhere, for a loop), how long, and how much you mind traffic, hills and dull scenery. It shows up to three
-rides with their trade-offs, and saves one as a GPX file to follow in another app.
+rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 Greater Victoria, BC, for now: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
@@ -10,7 +10,8 @@ Greater Victoria, BC, for now: [mwvasilev.github.io/quiet-ride](https://mwvasile
 
 ## Your location stays on your phone
 There is no server. The road map downloads once and the ride is worked out on the phone, and so is the address search.
-Your start is not saved, logged, sent or put in a link. The only place it goes is the GPX file you choose to download.
+Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
+the phone so that it survives the page reloading, and is deleted when you end it or arrive.
 
 ## Run it
 No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python3 -m http.server` can't serve the map file.)
@@ -21,6 +22,9 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/finder.js` | Chooses rides. The costs, defaults, bike speeds and gravel limit are at the top of their sections |
 | `js/graph.js` | Reads the road file |
 | `js/worker.js` | Runs the finder off the main thread |
+| `js/turns.js` | Works out the turns, and follows a rider along them |
+| `js/ride.js` | The riding screen |
+| `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) and still assumes its address list |
 
@@ -42,6 +46,10 @@ right for about 8 in 10 residential streets and 19 in 20 main roads, but only a 
 Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
 Ride times come from typical weights and power, not from measured rides.
+
+## Riding
+Keep the page open: a web page gets no location once the phone is locked or you switch apps, so the screen stays on
+while you ride. If you leave the route it points the way back, but does not work out a new one.
 
 ## Rebuild the data, or add a region
 Add the region to `tools/regions.json`, then:

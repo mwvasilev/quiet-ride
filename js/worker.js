@@ -1,6 +1,7 @@
 // Does the heavy work away from the page, so the map never stutters.
 import { loadGraph, isPath, streetName, metres } from './graph.js';
 import { findRides, line } from './finder.js';
+import { directions } from './turns.js';
 import { titleFor } from './places.js';
 
 let graph, places;
@@ -23,7 +24,7 @@ onmessage = async ({ data }) => {
       }
       const title = titleFor(ride, drawn.points, places, { start: ask.start, end: ask.end, loop: !ask.end });
       const { path, trails, notes, ...rest } = ride;
-      return { ...rest, ...drawn, title, notes: notes.map(({ ids, ...note }) => note) };
+      return { ...rest, ...drawn, steps: directions(found.graph, path, drawn.points), title, notes: notes.map(({ ids, ...note }) => note) };
     });
     postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel });
   } catch (error) {

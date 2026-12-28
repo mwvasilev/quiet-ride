@@ -18,7 +18,20 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
 </button>
 
+<section id="ride" aria-label="Riding" hidden>
+  <div id="turn"><svg id="turn-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><div><b id="turn-far"></b><span id="turn-what"></span></div></div>
+  <div id="ride-bar">
+    <button id="centre" type="button" hidden>Centre on me</button>
+    <p id="screen-off" hidden>This browser can’t keep the screen on. For the ride, set Auto-Lock to Never in Settings, Display &amp; Brightness.</p>
+    <div><b id="left"></b><span>to go</span></div>
+    <div><b id="left-time"></b><span>about</span></div>
+    <button id="voice" type="button" aria-label="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+    <button id="end-ride" type="button">End</button>
+  </div>
+</section>
+
 <main id="sheet">
+  <div id="resume" hidden><b>You have a ride under way</b><button type="button" class="main" id="carry-on">Carry on</button><button type="button" class="quiet" id="drop">End it</button></div>
   <form id="plan" autocomplete="off">
     <h1 class="sr">Quiet ride</h1>
     <div class="ends">

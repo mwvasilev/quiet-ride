@@ -7,6 +7,7 @@ export const LEVELS = [
   { name: 'busy', color: '#d6452b' },
 ];
 export const levelOf = (look) => Math.max(0, Math.min(2, look - 1));
+const RIDE_ZOOM = 16.4; // about 400 m of road ahead on a phone
 const FONT = ['Figtree', 'sans-serif'];
 const text = (color, halo = '#fffffa') => ({ 'text-color': color, 'text-halo-color': halo, 'text-halo-width': 1.6 });
 const wide = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
@@ -23,6 +24,7 @@ function style(region) {
     sources: {
       base: { type: 'vector', url: `pmtiles://${new URL(region.map, document.baseURI)}`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       others: { type: 'geojson', data: empty },
+      back: { type: 'geojson', data: empty },
       ride: { type: 'geojson', data: empty },
     },
     layers: [
@@ -46,6 +48,7 @@ function style(region) {
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['match', ['get', 'level'], 0, LEVELS[0].color, 1, LEVELS[1].color, LEVELS[2].color], 'line-width': 5 } },
       { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.4] } },
+      { id: 'back', type: 'line', source: 'back', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2272d6', 'line-width': 4, 'line-dasharray': [0.1, 2] } },
       { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': 'arrow', 'icon-size': 0.5, 'icon-allow-overlap': true } },
     ],
@@ -78,8 +81,10 @@ export async function createMap(region, { onPick, onChoose }) {
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
   const pins = {};
-  let popup;
+  let popup, moved = null, rider = null; // moved is set while riding
+  map.on('movestart', (event) => { if (moved && event.originalEvent) moved(); });
   map.on('click', (event) => {
+    if (moved) return;
     const other = map.getLayer('others') && map.queryRenderedFeatures([[event.point.x - 12, event.point.y - 12], [event.point.x + 12, event.point.y + 12]], { layers: ['others'] })[0];
     if (other) return onChoose(other.properties.index);
     const at = [event.lngLat.lng, event.lngLat.lat], box = document.createElement('div');
@@ -104,6 +109,36 @@ export async function createMap(region, { onPick, onChoose }) {
       pins[which] = new maplibregl.Marker({ element }).setLngLat(at).addTo(map);
     },
     go: (at, zoom = 14) => map.easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom) }),
+    bearing: () => map.getBearing(),
+    /** Start riding, with a function to call when the rider moves the map by hand, or stop with null. */
+    riding(onMoved) {
+      moved = onMoved;
+      popup?.remove();
+      rider?.remove();
+      rider = null;
+      map.resize();
+      if (!moved) {
+        map.jumpTo({ bearing: 0 });
+        this.wayBack(null);
+      }
+    },
+    /** Show the rider. When following, keep them low on the screen with the way ahead above. */
+    rider(at, heading, following) {
+      if (!moved) return;
+      if (!rider) {
+        const element = Object.assign(document.createElement('div'), { className: 'rider' });
+        element.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z"/></svg>';
+        rider = new maplibregl.Marker({ element, rotationAlignment: 'map' }).setLngLat(at).addTo(map);
+        if (following) map.jumpTo({ center: at, zoom: RIDE_ZOOM, bearing: heading });
+      }
+      rider.setLngLat(at).setRotation(heading);
+      if (following) map.easeTo({ center: at, bearing: heading, zoom: RIDE_ZOOM, offset: [0, map.getContainer().clientHeight * 0.18], duration: 900, easing: (t) => t });
+    },
+    /** A dotted line between two points, for getting back to the ride. */
+    async wayBack(points) {
+      await loaded;
+      map.getSource('back').setData(points ? feature(points, {}) : empty);
+    },
     async draw(rides, chosen, fit) {
       await loaded;
       for (const id of ['nature', 'areas', 'towns']) map.setPaintProperty(id, 'text-opacity', rides.length ? 0.55 : 1);
