@@ -255,7 +255,7 @@ function stretches(g, path, test, { gap, least, start }) {
 }
 
 export function describe(g, path, bike) {
-  const r = { path, metres: 0, seconds: 0, up: 0, steep: 0, by: [0, 0, 0, 0], busyLane: 0, protectedLane: 0,
+  const r = { path, metres: 0, seconds: 0, up: 0, steep: 0, by: [0, 0, 0, 0], kinds: [0, 0, 0, 0, 0, 0], busyLane: 0, protectedLane: 0,
     counted: 0, road: 0, gravel: 0, rough: 0, unknownPath: 0, unknownStreet: 0, walk: 0, scenic: 0, water: 0,
     repeated: 0, notes: [], profile: [] };
   const seen = new Set();
@@ -272,6 +272,7 @@ export function describe(g, path, bike) {
     r.up += climb(g, d);
     r.steep += steep(g, d);
     r.by[level] += m;
+    r.kinds[look(g, d)] += m;
     if (level === BUSY && bikeLane(g, d) === 1) r.busyLane += m;
     if (level === AWAY && bikeLane(g, d) === 2) r.protectedLane += m;
     if (!isPath(g, d)) {
@@ -317,8 +318,16 @@ function busyStreetAt(g, node) {
   return '';
 }
 
-/** How a stretch is shown: the calm levels, with busy roads split into 3 with a painted lane and 4 without. */
-export const look = (g, d) => (calm(g, d) === BUSY && bikeLane(g, d) !== 1 ? 4 : calm(g, d));
+/**
+ * The kind of road a stretch is shown as: 0 path, 1 separated lane, 2 painted lane, 3 quiet street, 4 some traffic, 5 busy with no lane.
+ * A separated lane that OpenStreetMap draws as a path of its own counts as a path.
+ */
+export const look = (g, d) => {
+  const lane = bikeLane(g, d), level = calm(g, d);
+  if (lane === 2) return 1;
+  if (level === AWAY) return 0;
+  return lane === 1 ? 2 : level + 2;
+};
 
 /** The ride as one line of [lon, lat], and as pieces of one look each for drawing. */
 export function line(g, path) {

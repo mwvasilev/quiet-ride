@@ -36,16 +36,17 @@ Each stretch of road is one of four kinds:
 | Away from cars | A path or trail, or a bike lane physically separated from traffic |
 | Quiet street | Up to 1,500 vehicles a day |
 | Some traffic | 1,500 to 4,000 |
-| Busy road | Over 4,000, listed apart when it has a painted bike lane |
+| Busy road | Over 4,000 |
 
-The map joins the first two as "calm", to keep it readable.
+The results split these further by bike lane: path or trail, separated lane, painted lane (whatever the traffic beside it),
+quiet street, some traffic, and busy with no lane. A separated lane that OpenStreetMap draws as its own path counts as a path.
 
 Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
 
 A traffic count is used only for the same kind of road as where it was taken, up to 350 m along the street.
 "No busy roads" still allows a painted bike lane (switch it off under Road types), a break of up to 40 m in a lane,
-and up to 50 m along a busy road between two side streets, which is much like crossing it. These show in Heads up.
+and up to 50 m along a busy road between two side streets, which is much like crossing it. These count as busy with no lane.
 
 Trips show three ways where they exist: the nearby choices first, then the same choice with the streets already used made dearer.
 Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
