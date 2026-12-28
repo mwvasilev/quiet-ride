@@ -1,0 +1,9 @@
+{
+  "victoria": {
+    "name": "Greater Victoria",
+    "utm": 32610,
+    "bbox": [-123.76, 48.3, -123.235, 48.72],
+    "center": [-123.365, 48.435],
+    "counts": "tools/sources/victoria-counts.json"
+  }
+}

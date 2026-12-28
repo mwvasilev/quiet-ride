@@ -1,0 +1,691 @@
+"""Turn an OpenStreetMap extract into the files the app loads for one region.
+
+usage: python3 tools/build_region.py REGION EXTRACT.osm.pbf DEM.tif WORKDIR
+
+Writes data/REGION.graph.gz (roads for the route finder), data/REGION.places.json (search)
+and WORKDIR/*.geojson (input for the map tiles, see tools/build_tiles.sh).
+The byte layout of the graph file is described in js/graph.js.
+"""
+import collections
+import gzip
+import json
+import math
+import os
+import sys
+
+import numpy as np
+import osmium
+import rasterio
+import shapely
+from pyproj import Transformer
+from rasterio.features import rasterize
+from rasterio.transform import from_origin
+from scipy.ndimage import distance_transform_edt
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from shapely.geometry import LineString, Point, box, mapping
+from shapely.ops import linemerge, polygonize, unary_union
+
+REGION, PBF, DEM, WORK = sys.argv[1:5]
+CONF = json.load(open("tools/regions.json"))[REGION]
+BBOX = CONF["bbox"]
+TO_UTM = Transformer.from_crs(4326, CONF["utm"], always_xy=True)
+os.makedirs(WORK, exist_ok=True)
+os.makedirs("data", exist_ok=True)
+
+# How calm a stretch is. The app shows these four and nothing else.
+AWAY, QUIET, SOME, BUSY = range(4)
+# Vehicles a day. Up to 1,500 a street feels local; past 4,000 it is a steady stream.
+QUIET_MAX, SOME_MAX = 1500, 4000
+OLDEST_COUNT = 2010
+
+DRIVE = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential",
+         "living_street", "service", "road", "busway"}
+PAVED = {"asphalt", "paved", "concrete", "concrete:plates", "concrete:lanes", "paving_stones", "bricks", "brick",
+         "wood", "metal", "chipseal", "rubber"}
+SMOOTH_GRAVEL = {"compacted", "fine_gravel", "gravel", "pebblestone", "unpaved"}
+SURF_PAVED, SURF_GRAVEL, SURF_ROUGH, SURF_UNKNOWN = range(4)
+ALLOWED = {"yes", "designated", "permissive", "official"}
+CLOSED = {"no", "private", "customers", "delivery", "permit", "military", "agricultural", "forestry"}
+
+
+def inside(lon, lat):
+    return BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]
+
+
+def surface_of(tags):
+    """ROUGH covers dirt, single track and anything a trailer should not be on. UNKNOWN means nobody recorded it."""
+    surface, kind = tags.get("surface", ""), tags["highway"]
+    if tags.get("smoothness") in ("very_bad", "horrible", "very_horrible") or tags.get("mtb:scale", "0")[0] != "0" \
+            or tags.get("mtb") == "designated" or "mtb:scale:imba" in tags or tags.get("trail_visibility") in ("bad", "horrible"):
+        return SURF_ROUGH
+    if surface in PAVED:
+        return SURF_PAVED
+    if surface in SMOOTH_GRAVEL:
+        return SURF_GRAVEL
+    if surface:
+        return SURF_ROUGH
+    if kind == "track":
+        return {"grade1": SURF_GRAVEL, "grade2": SURF_GRAVEL}.get(tags.get("tracktype"), SURF_ROUGH)
+    # An unrecorded path that is not signed for bikes could be single track.
+    if kind in ("path", "bridleway") and tags.get("bicycle") not in ("designated", "official"):
+        return SURF_ROUGH
+    return SURF_UNKNOWN
+
+
+def ridable(tags):
+    """'ride', 'walk' (a short link where you push the bike) or None. Steps are never included."""
+    kind = tags["highway"].replace("_link", "")
+    bike = tags.get("bicycle", "").lower()
+    if bike in ("no", "private", "use_sidepath") or tags.get("area") == "yes":
+        return None
+    if tags.get("access") in CLOSED and bike not in ALLOWED:
+        return None
+    if kind in DRIVE:
+        if kind == "motorway" or (kind == "busway" and bike not in ALLOWED):
+            return None
+        if tags.get("service") in ("drive-through", "emergency_access") or tags.get("motorroad") == "yes":
+            return None
+        return "ride"
+    # Trails that need real mountain biking skill are left out even for people who opt in to rough trails.
+    if tags.get("mtb:scale", "0")[0] not in "01" or tags.get("smoothness") == "impassable":
+        return None
+    if bike == "dismount":
+        return "walk"
+    if kind == "cycleway":
+        return "ride"
+    if kind in ("path", "footway", "pedestrian", "bridleway"):
+        if bike in ALLOWED or tags.get("mtb") in ALLOWED or "mtb:scale" in tags:
+            return "ride"
+        if kind == "path" and tags.get("surface") in PAVED | SMOOTH_GRAVEL and tags.get("foot") != "designated":
+            return "ride"
+        if kind in ("footway", "pedestrian") and tags.get("footway") not in ("sidewalk", "crossing", "traffic_island"):
+            return "walk"
+        return None
+    return "ride" if kind == "track" else None
+
+
+def lanes_for_bikes(tags):
+    """(forward, backward) bike lane in each direction: 0 none, 1 painted, 2 separated from cars."""
+    def level(value):
+        if value.startswith("track") or value == "opposite_track":
+            return 2
+        return 1 if value in ("lane", "opposite_lane", "shoulder") else 0
+    both = max(level(tags.get("cycleway", "")), level(tags.get("cycleway:both", "")))
+    right, left = level(tags.get("cycleway:right", "")), level(tags.get("cycleway:left", ""))
+    if tags.get("oneway") in ("yes", "1", "true"):
+        fwd = max(both, right, left if tags.get("cycleway:left:oneway") != "-1" else 0)
+        back = left if tags.get("cycleway:left:oneway") in ("-1", "no") else right if tags.get(
+            "cycleway:right:oneway") in ("-1", "no") else level(tags.get("cycleway", "")) if tags.get(
+            "cycleway", "").startswith("opposite") else 0
+        return fwd, back
+    fwd, back = max(both, right), max(both, left)
+    if tags.get("cycleway:right:oneway") == "no":
+        back = max(back, right)
+    if tags.get("cycleway:left:oneway") == "no":
+        fwd = max(fwd, left)
+    return fwd, back
+
+
+def oneway(tags):
+    """(can ride forward, can ride backward)."""
+    value = tags.get("oneway:bicycle") or tags.get("oneway") or (
+        "yes" if tags.get("junction") in ("roundabout", "circular") else "no")
+    if tags.get("cycleway", "").startswith("opposite"):
+        value = "no"
+    if value == "-1":
+        return False, True
+    return True, value not in ("yes", "1", "true")
+
+
+def estimate(tags):
+    """Traffic guessed from the kind of road, used where nobody has counted."""
+    kind = tags["highway"].replace("_link", "")
+    if kind in ("trunk", "primary", "secondary"):
+        return BUSY
+    if kind == "tertiary":
+        # Counts say most collectors signed 40 or more are busy, and most signed 30 are not.
+        limit = tags.get("maxspeed", "30").split()[0]
+        return BUSY if limit.isdigit() and int(limit) >= 40 else SOME
+    if kind == "unclassified":
+        return SOME
+    return QUIET
+
+
+# ---------------------------------------------------------------- read OpenStreetMap
+
+nodes = {}        # id -> (lon, lat), only for ridable ways
+node_tags = {}
+ways = []         # (tags, node ids, 'ride'|'walk')
+map_roads, coast, named = [], [], []
+areas = collections.defaultdict(list)
+places = []
+
+FOOD = {"cafe": "Café", "ice_cream": "Ice cream", "bakery": "Bakery", "pub": "Pub", "restaurant": "Restaurant",
+        "library": "Library", "marketplace": "Market", "ferry_terminal": "Ferry terminal", "school": "School",
+        "university": "University", "college": "College", "hospital": "Hospital", "cinema": "Cinema",
+        "community_centre": "Community centre", "drinking_water": None, "toilets": None}
+
+
+def place_kind(t):
+    if t.get("amenity") in FOOD:
+        return FOOD[t["amenity"]]
+    leisure, natural, tourism = t.get("leisure"), t.get("natural"), t.get("tourism")
+    if leisure in ("park", "nature_reserve", "garden"):
+        return "Park"
+    if leisure in ("playground", "marina", "sports_centre", "swimming_pool", "golf_course"):
+        return {"playground": "Playground", "marina": "Marina", "sports_centre": "Recreation centre",
+                "swimming_pool": "Pool", "golf_course": "Golf course"}[leisure]
+    if leisure == "ice_rink":
+        return "Ice rink"
+    if natural in ("beach", "peak", "bay", "cape"):
+        return {"beach": "Beach", "peak": "Hilltop", "bay": "Bay", "cape": "Point"}[natural]
+    if t.get("water") == "lake" or t.get("water") == "pond":
+        return "Lake"
+    if tourism in ("museum", "attraction", "viewpoint", "gallery", "zoo", "camp_site"):
+        return {"museum": "Museum", "attraction": "Attraction", "viewpoint": "Viewpoint", "gallery": "Gallery",
+                "zoo": "Zoo", "camp_site": "Campground"}[tourism]
+    if t.get("shop") in ("supermarket", "mall", "bakery", "farm", "bicycle"):
+        return {"supermarket": "Groceries", "mall": "Shopping centre", "bakery": "Bakery", "farm": "Farm stand",
+                "bicycle": "Bike shop"}[t["shop"]]
+    if t.get("place") in ("city", "town", "village", "suburb", "neighbourhood", "hamlet", "quarter", "locality"):
+        return "Neighbourhood" if t["place"] in ("suburb", "neighbourhood", "quarter", "locality") else "Town"
+    return None
+
+
+def add_place(t, lon, lat, size=0):
+    kind = place_kind(t)
+    if kind and t.get("name") and inside(lon, lat):
+        places.append((t["name"], kind, lon, lat, t.get("place", ""), size))
+
+
+def to_utm(geom):
+    return shapely.transform(geom, lambda a: np.column_stack(TO_UTM.transform(a[:, 0], a[:, 1])))
+
+
+GREEN = {("leisure", "park"), ("leisure", "nature_reserve"), ("leisure", "garden"), ("leisure", "golf_course"),
+         ("boundary", "protected_area"), ("leisure", "common"), ("landuse", "recreation_ground"),
+         ("landuse", "cemetery"), ("landuse", "grass"), ("landuse", "village_green")}
+FACTORY = osmium.geom.WKBFactory()
+
+
+class Reader(osmium.SimpleHandler):
+    def node(self, n):
+        t = {x.k: x.v for x in n.tags}
+        if t:
+            add_place(t, n.location.lon, n.location.lat)
+            if t.get("highway") in ("traffic_signals", "crossing") or "barrier" in t or "crossing" in t:
+                node_tags[n.id] = (n.location.lon, n.location.lat, t)
+
+    def way(self, w):
+        t = {x.k: x.v for x in w.tags}
+        pts = [(n.ref, n.lon, n.lat) for n in w.nodes if n.location.valid()]
+        if len(pts) < 2:
+            return
+        if t.get("natural") == "coastline":
+            coast.append([(p[1], p[2]) for p in pts])
+        if t.get("waterway") in ("river", "stream", "canal"):
+            areas["stream"].append(LineString([(p[1], p[2]) for p in pts]))
+        if "highway" in t and any(inside(p[1], p[2]) for p in pts):
+            mode = ridable(t)
+            if mode:
+                for i, lon, lat in pts:
+                    nodes[i] = (lon, lat)
+                ways.append((t, [p[0] for p in pts], mode))
+            map_roads.append((t, [(p[1], p[2]) for p in pts], mode))
+
+    def area(self, a):
+        t = {x.k: x.v for x in a.tags}
+        water = t.get("natural") == "water" or t.get("waterway") == "riverbank"
+        group = "water" if water else "wood" if t.get("natural") == "wood" or t.get("landuse") == "forest" else \
+            "beach" if t.get("natural") in ("beach", "sand") else \
+            "farm" if t.get("landuse") in ("farmland", "meadow", "orchard", "vineyard") else \
+            "green" if any(t.get(k) == v for k, v in GREEN) else None
+        kind = place_kind(t) if t.get("name") else None
+        if not group and not kind:
+            return
+        try:
+            shape = shapely.from_wkb(FACTORY.create_multipolygon(a))
+        except RuntimeError:
+            return
+        if group:
+            areas[group].append(shape)
+        if kind:
+            p = shape.representative_point()
+            add_place(t, p.x, p.y, round(to_utm(shape).area / 1e4, 1))
+
+
+Reader().apply_file(PBF, locations=True)
+print("read", len(ways), "ridable ways,", len(map_roads), "roads for the map")
+
+# ---------------------------------------------------------------- the sea
+
+frame = box(*BBOX)
+shore = [g for g in (LineString(c).intersection(frame) for c in coast) if not g.is_empty]
+shore = [p for g in shore for p in getattr(g, "geoms", [g]) if p.geom_type == "LineString"]
+merged = unary_union(shore + [frame.exterior])
+faces = list(polygonize(merged))
+# Coastlines are drawn with land on the left and water on the right.
+votes = collections.Counter()
+tree = shapely.STRtree(faces)
+for line in shore:
+    xy = list(line.coords)
+    for (ax, ay), (bx, by) in list(zip(xy, xy[1:]))[:: max(1, len(xy) // 12)]:
+        d = math.hypot(bx - ax, by - ay)
+        if d == 0:
+            continue
+        for side, weight in ((1, 1), (-1, -1)):
+            probe = Point((ax + bx) / 2 + side * (by - ay) / d * 1e-6, (ay + by) / 2 - side * (bx - ax) / d * 1e-6)
+            for i in tree.query(probe, "within"):
+                votes[int(i)] += weight
+sea = [f for i, f in enumerate(faces) if votes[i] > 0]
+print("sea pieces", len(sea))
+
+# ---------------------------------------------------------------- what is worth looking at, on a 10 m grid
+
+CELL = 10
+corners = [TO_UTM.transform(x, y) for x in BBOX[::2] for y in BBOX[1::2]]
+X0, Y1 = min(c[0] for c in corners), max(c[1] for c in corners)
+W, H = int((max(c[0] for c in corners) - X0) / CELL) + 1, int((Y1 - min(c[1] for c in corners)) / CELL) + 1
+GRID = from_origin(X0, Y1, CELL, CELL)
+
+
+def distance_to(geoms, minimum_area=0):
+    shapes = [g for g in (to_utm(g) for g in geoms) if g.length > 0 and g.area >= minimum_area]
+    if not shapes:
+        return np.full((H, W), 1e6, "float32")
+    mask = rasterize(shapes, out_shape=(H, W), transform=GRID, all_touched=True)
+    return (distance_transform_edt(mask == 0) * CELL).astype("float32")
+
+
+scenic_grid = np.zeros((H, W), "float32")
+for geoms, area, near, far, score in (
+    (sea, 0, 40, 160, 1.0), (areas["beach"], 0, 40, 160, 1.0), (areas["water"], 3000, 40, 150, 0.9),
+    (areas["green"], 4000, 10, 50, 0.75), (areas["wood"], 4000, 10, 50, 0.7),
+    (areas["stream"], 0, 20, 60, 0.45), (areas["farm"], 5000, 10, 60, 0.5),
+):
+    fade = np.clip((far - distance_to(geoms, area)) / (far - near), 0, 1)
+    scenic_grid = np.maximum(scenic_grid, fade * score)
+water_near = distance_to(sea + [a for a in areas["water"] if to_utm(a).area > 3000]) <= 80
+
+
+def sample(grid, xy):
+    col = np.clip(((xy[:, 0] - X0) / CELL).astype(int), 0, W - 1)
+    row = np.clip(((Y1 - xy[:, 1]) / CELL).astype(int), 0, H - 1)
+    return grid[row, col]
+
+
+with rasterio.open(DEM) as src:
+    dem, dem_t = src.read(1), src.transform
+
+
+def height(xy):
+    """Metres above the sea, NaN where the lidar has a gap."""
+    c, r = (xy[:, 0] - dem_t.c) / dem_t.a - 0.5, (xy[:, 1] - dem_t.f) / dem_t.e - 0.5
+    ci, ri = np.clip(np.floor(c).astype(int), 0, dem.shape[1] - 2), np.clip(np.floor(r).astype(int), 0, dem.shape[0] - 2)
+    f, g = np.clip(c - ci, 0, 1), np.clip(r - ri, 0, 1)
+    return ((1 - g) * ((1 - f) * dem[ri, ci] + f * dem[ri, ci + 1])
+            + g * ((1 - f) * dem[ri + 1, ci] + f * dem[ri + 1, ci + 1]))
+
+
+# ---------------------------------------------------------------- traffic counts
+
+counts = []
+if CONF.get("counts"):
+    for lat, lon, street, vehicles, year in json.load(open(CONF["counts"]))["counts"]:
+        if year >= OLDEST_COUNT:
+            counts.append((*TO_UTM.transform(lon, lat), street, vehicles, year))
+SUFFIX = {"street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "place": "pl", "crescent": "cres",
+          "boulevard": "blvd", "terrace": "terr", "lane": "ln", "court": "crt", "highway": "hwy"}
+
+
+def street_key(name):
+    return " ".join(SUFFIX.get(w, w) for w in name.lower().replace(".", "").replace("'", "").split())
+
+
+by_street = collections.defaultdict(list)
+for i, c in enumerate(counts):
+    by_street[street_key(c[2])].append(i)
+
+
+def count_for(name, xy):
+    """The newest count on this street within 350 m, nearest first among equals; -1 if there is none."""
+    best, pick = 1e9, -1
+    middle = xy[len(xy) // 2]
+    for i in by_street.get(street_key(name), ()) if name else ():
+        d = math.hypot(counts[i][0] - middle[0], counts[i][1] - middle[1])
+        if d <= 350 and d + 25 * (2027 - counts[i][4]) < best:
+            best, pick = d + 25 * (2027 - counts[i][4]), i
+    return pick
+
+
+# ---------------------------------------------------------------- split ways into edges
+
+seen = collections.Counter(i for _, ids, _ in ways for i in set(ids))
+ends = {i for _, ids, _ in ways for i in (ids[0], ids[-1])}
+blocked = {i for i, (_, _, t) in node_tags.items() if "barrier" in t and t.get("bicycle") not in ALLOWED and (
+    t.get("access") in ("private", "no") or t.get("bicycle") == "no"
+    or t["barrier"] in ("fence", "jersey_barrier", "wall", "debris", "stile", "turnstile", "kissing_gate",
+                        "full-height_turnstile", "step"))}
+
+
+def is_junction(i):
+    return seen[i] > 1 or i in ends or i in blocked or (
+        i in node_tags and (node_tags[i][2].get("highway") == "traffic_signals" or "barrier" in node_tags[i][2]))
+
+
+class Edge:
+    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy".split()
+
+
+edges = []
+for t, ids, mode in ways:
+    kind = t["highway"].replace("_link", "")
+    name = t.get("name") or ""
+    fwd, back = oneway(t)
+    lanes = lanes_for_bikes(t)
+    if mode == "walk":
+        fwd = back = True
+    start = 0
+    for k in range(1, len(ids)):
+        if k < len(ids) - 1 and not is_junction(ids[k]):
+            continue
+        part, start = ids[start:k + 1], k
+        e = Edge()
+        e.a, e.b, e.pts = part[0], part[-1], [nodes[i] for i in part]
+        if e.a in blocked or e.b in blocked:
+            continue
+        if not all(inside(*p) for p in e.pts):
+            continue
+        e.xy = np.column_stack(TO_UTM.transform(*zip(*e.pts)))
+        length = np.hypot(*np.diff(e.xy, axis=0).T).sum()
+        if length < 0.05 or (mode == "walk" and length > 200):
+            continue
+        e.kind, e.mode, e.fwd, e.back, e.name, e.surf = kind, mode, fwd, back, name, surface_of(t)
+        e.limit = t.get("maxspeed", "?")
+        e.link = kind == "service" and t.get("service") in ("driveway", "parking_aisle")
+        e.count = count_for(name, e.xy) if kind in DRIVE and kind != "service" else -1
+        if kind not in DRIVE:
+            level = AWAY
+        elif e.count >= 0:
+            v = counts[e.count][3]
+            level = QUIET if v <= QUIET_MAX else SOME if v <= SOME_MAX else BUSY
+        else:
+            level = estimate(t)
+        e.lane = lanes
+        e.heavy = level == BUSY
+        e.cat = tuple(AWAY if lane == 2 and level >= SOME else level for lane in lanes)
+        edges.append(e)
+print("edges", len(edges))
+
+if "--calibrate" in sys.argv:
+    table = collections.defaultdict(list)
+    for e in edges:
+        if e.count >= 0:
+            table[f"{e.kind} {e.limit}"].append(counts[e.count][3])
+    for k, v in sorted(table.items()):
+        print(f"{k:18} n={len(v):5} quartiles", np.percentile(v, [10, 25, 50, 75, 90]).astype(int),
+              "quiet/some/busy %d/%d/%d" % tuple(np.round(100 * np.histogram(v, [0, QUIET_MAX + 1, SOME_MAX + 1, 1e9])[0] / len(v))))
+    sys.exit()
+
+# Keep what you can both reach and leave: the largest piece where every point connects to every other.
+ids = {i: n for n, i in enumerate({i for e in edges for i in (e.a, e.b)})}
+row = [ids[e.a] for e in edges if e.fwd] + [ids[e.b] for e in edges if e.back]
+col = [ids[e.b] for e in edges if e.fwd] + [ids[e.a] for e in edges if e.back]
+_, label = connected_components(coo_matrix((np.ones(len(row)), (row, col)), (len(ids),) * 2), connection="strong")
+main = np.bincount(label).argmax()
+edges = [e for e in edges if label[ids[e.a]] == main and label[ids[e.b]] == main]
+print("connected edges", len(edges))
+
+busy_lines = [LineString(e.pts) for e in edges if e.heavy]
+busy_lines += [LineString(p) for t, p, _ in map_roads if t["highway"].startswith("motorway")]
+busy_near = distance_to(busy_lines) <= 20
+
+for e in edges:
+    step = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(e.xy, axis=0).T))])
+    at = np.linspace(0, step[-1], max(2, int(step[-1] / 15) + 1))
+    line = np.column_stack([np.interp(at, step, e.xy[:, 0]), np.interp(at, step, e.xy[:, 1])])
+    e.beside = bool(e.kind not in DRIVE and np.mean(sample(busy_near, line)) > 0.5)
+    e.scenic = float(np.mean(sample(scenic_grid, line)))
+    e.water = float(np.mean(sample(water_near, line)))
+    # A street full of traffic is not a scenic one, whatever is beside it.
+    if max(e.cat) == BUSY or e.beside:
+        e.scenic *= 0.5
+
+# ---------------------------------------------------------------- join edges that only pass through a point
+
+at_node = collections.defaultdict(list)
+for n, e in enumerate(edges):
+    at_node[e.a].append(n)
+    at_node[e.b].append(n)
+
+signal_xy = [TO_UTM.transform(lon, lat) for lon, lat, t in node_tags.values()
+             if t.get("highway") == "traffic_signals" or t.get("crossing") in ("traffic_signals", "pedestrian_signals")]
+marked_xy = [TO_UTM.transform(lon, lat) for lon, lat, t in node_tags.values()
+             if t.get("crossing") in ("marked", "uncontrolled", "zebra") or t.get("crossing:markings", "no") != "no"]
+signals = shapely.STRtree([Point(p) for p in signal_xy])
+marked = shapely.STRtree([Point(p) for p in marked_xy])
+SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE = 1, 2, 4, 8
+
+
+def node_flags(i):
+    p = Point(TO_UTM.transform(*nodes[i]))
+    flags = SIGNAL if len(signals.query(p, "dwithin", 28)) else 0
+    if i in node_tags and node_tags[i][2].get("barrier") in ("cycle_barrier", "motorcycle_barrier", "chicane"):
+        flags |= CYCLE_GATE
+    around = [edges[n] for n in at_node[i]]
+    busy = [e for e in around if e.heavy]
+    if busy and len(busy) < len(around) and len(busy) >= 2 and not flags & SIGNAL:
+        flags |= CROSS_MARKED if len(marked.query(p, "dwithin", 18)) else CROSS_BARE
+    return flags
+
+
+flags = {i: node_flags(i) for i in at_node}
+
+
+def same(e, f):
+    return (e.cat, e.lane, e.fwd, e.back) == (f.cat, f.lane, f.fwd, f.back) and all(
+        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy"))
+
+
+def flip(e):
+    e.a, e.b, e.pts, e.xy = e.b, e.a, e.pts[::-1], e.xy[::-1]
+    e.fwd, e.back, e.cat, e.lane = e.back, e.fwd, e.cat[::-1], e.lane[::-1]
+
+
+alive = [True] * len(edges)
+for i, touching in at_node.items():
+    if len(touching) != 2 or flags[i] or touching[0] == touching[1]:
+        continue
+    n, m = touching
+    e, f = edges[n], edges[m]
+    if e.b != i:
+        flip(e)
+    if f.a != i:
+        flip(f)
+    if not same(e, f) or e.a == f.b or len(e.pts) + len(f.pts) > 400:
+        continue
+    le, lf = (np.hypot(*np.diff(g.xy, axis=0).T).sum() for g in (e, f))
+    e.scenic = (e.scenic * le + f.scenic * lf) / (le + lf)
+    e.water = (e.water * le + f.water * lf) / (le + lf)
+    e.b, e.pts, e.xy = f.b, e.pts + f.pts[1:], np.vstack([e.xy, f.xy[1:]])
+    alive[m] = False
+    at_node[f.b] = [n if k == m else k for k in at_node[f.b]]
+    at_node[i] = []
+edges = [e for e, ok in zip(edges, alive) if ok]
+ids = {i: n for n, i in enumerate(dict.fromkeys(i for e in edges for i in (e.a, e.b)))}
+share = collections.Counter()
+for e in edges:
+    share[e.kind in DRIVE, e.surf] += np.hypot(*np.diff(e.xy, axis=0).T).sum() / 1000
+print("km by (is a road, surface):", {k: round(v) for k, v in sorted(share.items())})
+print("joined to", len(edges), "edges and", len(ids), "nodes")
+
+# ---------------------------------------------------------------- hills
+
+spans = set()       # pieces of road carried over or under the ground, where the lidar shows the wrong height
+for t, way_ids, _ in ways:
+    if t.get("bridge", "no") != "no" or t.get("tunnel", "no") != "no":
+        for p, q in zip(way_ids, way_ids[1:]):
+            spans |= {(nodes[p], nodes[q]), (nodes[q], nodes[p])}
+node_xy = np.array([TO_UTM.transform(*nodes[i]) for i in ids])
+node_h = height(node_xy)
+STEEP = 0.06
+
+
+def climb(e, ha, hb):
+    """Up and steep metres each way. Heights are smoothed over about 40 m, and bridges run straight across."""
+    step = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(e.xy, axis=0).T))])
+    total = step[-1]
+    n = max(2, int(round(total / 10)) + 1)
+    at = np.linspace(0, total, n)
+    line = np.column_stack([np.interp(at, step, e.xy[:, 0]), np.interp(at, step, e.xy[:, 1])])
+    h = height(line)
+    over = np.array([pair in spans for pair in zip(e.pts, e.pts[1:])])
+    h[over[np.clip(np.searchsorted(step, at, "right") - 1, 0, len(over) - 1)]] = np.nan
+    h[0], h[-1] = ha, hb
+    if np.isnan(h).any():
+        ok = ~np.isnan(h)
+        h = np.interp(at, at[ok], h[ok]) if ok.any() else np.zeros(n)
+    if n > 5:
+        pad = np.concatenate([2 * h[0] - h[2:0:-1], h, 2 * h[-1] - h[-2:-4:-1]])
+        h = np.convolve(pad, [0.1, 0.2, 0.4, 0.2, 0.1], "valid")
+        h[0], h[-1] = ha, hb
+    # Drop wiggles under 1 m so flat trails stay flat.
+    keep = [h[0]]
+    trend = 0
+    for v in h[1:-1]:
+        d = v - keep[-1]
+        if d * trend > 0:
+            keep[-1] = v
+        elif abs(d) >= 1:
+            keep.append(v)
+            trend = d
+    if len(keep) > 1 and (h[-1] - keep[-1]) * trend > 0:
+        keep[-1] = h[-1]
+    else:
+        keep.append(h[-1])
+    d = np.diff(keep)
+    up, down = d[d > 0].sum(), -d[d < 0].sum()
+    span = max(1, round(40 / (at[1] - at[0]))) if n > 5 else n - 1
+    grade = (h[span:] - h[:-span]) / (at[span:] - at[:-span]) if total >= 30 else np.zeros(1)
+    each = total / len(grade)
+    return (up, down, (grade > STEEP).sum() * each, (grade < -STEEP).sum() * each,
+            max(0, grade.max()) * 100, max(0, -grade.min()) * 100, total)
+
+
+# Points in the middle of a bridge take their height from the points around them.
+on_span, touches = np.zeros(len(ids), int), np.zeros(len(ids), int)
+for e in edges:
+    for end, pair in ((ids[e.a], tuple(e.pts[:2])), (ids[e.b], tuple(e.pts[-2:]))):
+        touches[end] += 1
+        on_span[end] += pair in spans
+node_h[(touches > 1) & (on_span == touches)] = np.nan
+for _ in range(20):
+    total, weight = np.zeros(len(ids)), np.zeros(len(ids))
+    for e in edges:
+        a, b = ids[e.a], ids[e.b]
+        w = 1 / max(1, np.hypot(*(node_xy[a] - node_xy[b])))
+        for p, q in ((a, b), (b, a)):
+            if np.isnan(node_h[p]) and not np.isnan(node_h[q]):
+                total[p] += w * node_h[q]
+                weight[p] += w
+    if not weight.any():
+        break
+    node_h[weight > 0] = total[weight > 0] / weight[weight > 0]
+node_h = np.where(np.isnan(node_h), 0, node_h)
+
+# ---------------------------------------------------------------- write the graph
+
+names = {"": 0}
+used_counts = {}
+cols = collections.defaultdict(list)
+geom, geom_at = [], [0]
+for e in edges:
+    a, b = ids[e.a], ids[e.b]
+    up, down, steep_f, steep_b, max_f, max_b, length = climb(e, node_h[a], node_h[b])
+    line = shapely.simplify(LineString(e.xy), 1.5)
+    keep = {tuple(p) for p in line.coords}
+    pts = [p for p, q in zip(e.pts, e.xy) if tuple(q) in keep]
+    cols["a"].append(a)
+    cols["b"].append(b)
+    cols["len"].append(round(length * 10))
+    cols["up"].append(round(up * 10))
+    cols["down"].append(round(down * 10))
+    cols["steepUp"].append(round(steep_f))
+    cols["steepDown"].append(round(steep_b))
+    cols["maxUp"].append(min(255, round(max_f * 5)))
+    cols["maxDown"].append(min(255, round(max_b * 5)))
+    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7)
+    cols["calm"].append(e.cat[0] | e.cat[1] << 2 | e.lane[0] << 4 | e.lane[1] << 6)
+    cols["scenic"].append(round(e.scenic * 255))
+    cols["water"].append(round(e.water * 255))
+    cols["name"].append(names.setdefault(e.name, len(names)))
+    cols["count"].append(0 if e.count < 0 else used_counts.setdefault(e.count, len(used_counts) + 1))
+    lon, lat = (np.round(np.array(v) * 1e5).astype(int) for v in zip(*pts))
+    geom += [v for p in zip(np.diff(lon), np.diff(lat)) for v in p]
+    geom_at.append(len(geom))
+
+TYPES = {"a": "u4", "b": "u4", "len": "u4", "up": "u2", "down": "u2", "steepUp": "u2", "steepDown": "u2",
+         "name": "u2", "count": "u2"}
+blocks = [("lon", "i4", [round(nodes[i][0] * 1e5) for i in ids]), ("lat", "i4", [round(nodes[i][1] * 1e5) for i in ids]),
+          ("geomAt", "u4", geom_at)]
+blocks += [(k, TYPES[k], cols[k]) for k in TYPES]
+blocks += [("height", "i2", np.round(node_h * 10)), ("geom", "i2", geom)]
+blocks += [(k, "u1", v) for k, v in cols.items() if k not in TYPES]
+blocks += [("flags", "u1", [flags[i] for i in ids])]
+head = {"region": REGION, "name": CONF["name"], "bbox": BBOX, "center": CONF["center"],
+        "blocks": [], "names": list(names),
+        "counts": [[counts[i][3], counts[i][4]] for i in used_counts]}
+body = b""
+for key, kind, values in blocks:
+    raw = np.array(values, kind)
+    assert np.array_equal(raw, np.array(values)), key
+    head["blocks"].append([key, kind, len(raw)])
+    body += raw.tobytes() + b"\0" * (-len(raw.tobytes()) % 4)
+text = json.dumps(head, separators=(",", ":")).encode()
+text += b" " * (-(len(text) + 4) % 4)
+blob = gzip.compress(len(text).to_bytes(4, "little") + text + body, 9, mtime=0)
+open(f"data/{REGION}.graph.gz", "wb").write(blob)
+print("graph file", len(blob) // 1024, "KB")
+
+# ---------------------------------------------------------------- places to search for
+
+RANK = ["Town", "Neighbourhood", "Beach", "Park", "Lake", "Attraction", "Museum", "Library"]
+found = {}
+for name, kind, lon, lat, _, size in sorted(places, key=lambda p: (RANK.index(p[1]) if p[1] in RANK else 99, -p[5])):
+    spot = (name, round(lon / 0.006), round(lat / 0.004))
+    found.setdefault(spot, [name, kind, round(lon, 5), round(lat, 5), size])  # size in hectares, 0 for a point
+json.dump(list(found.values()), open(f"data/{REGION}.places.json", "w"), ensure_ascii=False, separators=(",", ":"))
+print("places", len(found))
+
+# ---------------------------------------------------------------- input for the map tiles
+
+
+def dump(name, features):
+    with open(f"{WORK}/{name}.geojson", "w") as f:
+        for geometry, props in features:
+            f.write(json.dumps({"type": "Feature", "properties": props, "geometry": mapping(geometry)}) + "\n")
+
+
+def clip(geoms, simplify=0.00002):
+    for g in geoms:
+        g = shapely.make_valid(g).intersection(frame).simplify(simplify)
+        if not g.is_empty and g.area > 0:
+            yield g
+
+
+dump("water", [(g, {}) for g in clip(sea + areas["water"])])
+dump("green", [(g, {"k": k}) for k in ("wood", "green", "farm", "beach") for g in clip(areas[k])])
+ROAD_RANK = {"motorway": 5, "trunk": 5, "primary": 4, "secondary": 4, "tertiary": 3, "unclassified": 2,
+             "residential": 2, "living_street": 2, "service": 1}
+roads = []
+for t, pts, mode in map_roads:
+    kind = t["highway"].replace("_link", "")
+    if kind in ROAD_RANK:
+        roads.append((LineString(pts), {"r": ROAD_RANK[kind], "n": t.get("name", "")}))
+    elif mode == "ride" or kind == "pedestrian":
+        roads.append((LineString(pts), {"r": 0, "n": t.get("name", "")}))
+dump("roads", roads)
+WEIGHT = {"city": 0, "town": 1, "village": 1, "suburb": 2, "quarter": 3, "neighbourhood": 3, "hamlet": 3}
+dump("labels", [(Point(lon, lat), {"n": n, "w": WEIGHT.get(p, 4 if k in ("Park", "Beach", "Lake") else 5), "k": k})
+                for n, k, lon, lat, p, _ in places if p in WEIGHT or k in ("Park", "Beach", "Lake", "Hilltop")])
