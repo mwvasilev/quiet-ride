@@ -1,5 +1,7 @@
 // The screen for riding: the map follows the rider, with the next turn on top.
-import { follow, facing, say, swing } from './turns.js';
+import { follow, facing, say, swing, roadNear, slice } from './turns.js';
+import { arrow, FLAG } from './directions.js';
+import { KINDS } from './map.js';
 import { watchPlace, watchCompass, speak, hush, stayAwake } from './phone.js';
 
 const SAVED = 'quiet-ride-under-way', FORGET = 12 * 3600e3;
@@ -11,23 +13,15 @@ const $ = (id) => document.getElementById(id);
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const aloud = (step) => say({ ...step, street: step.street.split(' - ')[0] }); // some streets have a second name in another script
 
-/** An arrow that comes up from the bottom and leaves at an angle. */
-function arrow(turn) {
-  if (Math.abs(turn) > 165) return '<path d="M16 21V9a4 4 0 0 0-8 0v8M4 13l4 4 4-4"/>';
-  const a = (turn * Math.PI) / 180, from = 12 - 5 * Math.sin(a); // leave room on the side it turns to
-  const x = from + 10 * Math.sin(a), y = 12 - 9 * Math.cos(a);
-  const barb = (side) => `${(x - 5 * Math.sin(a + side)).toFixed(1)} ${(y + 5 * Math.cos(a + side)).toFixed(1)}`;
-  return `<path d="M${from.toFixed(1)} 21V12L${x.toFixed(1)} ${y.toFixed(1)}M${barb(0.7)}L${x.toFixed(1)} ${y.toFixed(1)}L${barb(-0.7)}"/>`;
-}
 const pointer = (turn) => `<path transform="rotate(${Math.round(turn)} 12 12)" d="M12 21V3M6 9l6-6 6 6"/>`;
-const FLAG = '<path d="M6 21V4h11l-3 4 3 4H6"/>', DOTS = '<path d="M5 12h.01M12 12h.01M19 12h.01"/>';
+const DOTS = '<path d="M5 12h.01M12 12h.01M19 12h.01"/>';
 
 /**
- * map: from createMap. distance, duration: put metres and minutes in words.
+ * map: from createMap. list: from directionsList. distance, duration: put metres and minutes in words.
  * voice.get, voice.set: whether to speak. north.get, north.set: whether north is up, or else the way the rider is going. onEnd: called when the rider stops.
  */
-export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
-  let ride = null, track, now, fix, stops = [], said, following, sure, face, heading, compass;
+export function rideScreen({ map, list, distance, duration, voice, north, onEnd }) {
+  let ride = null, track, now, fix, stops = [], said, following, sure, face, heading, compass, about = null;
 
   const show = (icon, big, small, tone = '') => {
     $('turn').className = tone;
@@ -46,10 +40,32 @@ export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
   };
   const forget = () => { try { localStorage.removeItem(SAVED); } catch { /* private browsing */ } };
 
+  /** Pick out a stretch of the ride and say what kind of road it is, or stop with null. */
+  function describe(found) {
+    about = found?.road || null;
+    $('about').hidden = !about;
+    map.light(about && slice(ride.points, about.from, about.to));
+    if (!about) return;
+    const { level, street, surface, heavy, vehicles, year } = about, name = KINDS[level].name;
+    $('about-dot').style.background = KINDS[level].color;
+    $('about-kind').textContent = [name, surface].filter(Boolean).join(', ');
+    $('about-more').textContent = [
+      `${street ? `${street}, ` : ''}${distance(found.metres).replace(' ', '\u00a0')}`,
+      level === 0 ? '' : vehicles ? `about ${(Math.round(vehicles / 100) * 100 || vehicles).toLocaleString('en-CA')} vehicles a day, counted ${year}`
+        : heavy ? 'beside heavy traffic, estimated' : 'traffic is estimated',
+    ].filter(Boolean).join('. ').replace(/\. (.)/, (_, c) => `. ${c.toUpperCase()}`);
+  }
+  const tap = (spot, reach) => {
+    const found = ride?.roads?.length ? roadNear(ride, spot, now?.along) : null;
+    describe(found && found.distance <= reach && found.road !== about ? found : null);
+  };
+
   function centre(on) {
     following = on;
     $('centre').hidden = on;
-    if (on) place();
+    if (!on) return;
+    if (!about) map.light(null); // a part picked from the directions
+    place();
   }
 
   /** Put the rider on the map, and the map around them unless they have moved it. Returns the direction at the top. */
@@ -74,6 +90,8 @@ export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
     fix = next;
     now = track.update(fix);
     const up = place();
+    list.follow(now.next ? now.next.index : null);
+    if (about && now.at(about.to) < now.along) describe(null); // it's behind us
     $('left').textContent = distance(now.left);
     $('left-time').textContent = duration(Math.max(1, (ride.seconds * now.left) / track.total / 60));
     if (now.done) {
@@ -131,7 +149,8 @@ export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
     show(DOTS, 'Finding you…', ride.title);
     if (voice.get()) speak('Starting your ride.');
     map.draw([ride], 0);
-    map.riding(() => centre(false));
+    map.riding(() => centre(false), tap);
+    describe(null);
     centre(true);
     stops = [watchPlace(update, problem), watchCompass(turned), stayAwake((awake) => { $('screen-off').hidden = awake; })];
     save();
@@ -141,12 +160,24 @@ export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
     finish();
     hush();
     document.body.classList.remove('riding');
+    list.close();
+    $('about').hidden = true;
+    about = null;
     $('ride').hidden = true;
     map.riding(null);
     onEnd();
   }
 
   $('centre').addEventListener('click', () => centre(true));
+  $('about-close').addEventListener('click', () => describe(null));
+  $('list').addEventListener('click', () => {
+    if (!ride) return;
+    list.open(ride, (part) => {
+      centre(false);
+      map.fit(slice(ride.points, part.from, part.to), 17);
+      map.light(slice(ride.points, part.from, part.to));
+    }, now ? now.next?.index ?? null : undefined);
+  });
   const pointed = () => { $('up-what').textContent = north.get() ? 'North up' : 'Travel up'; };
   $('up').addEventListener('click', () => {
     north.set(!north.get());
@@ -155,8 +186,10 @@ export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
   });
   pointed();
   map.onTurn((bearing) => { $('needle').setAttribute('transform', `rotate(${(-bearing).toFixed(1)} 12 12)`); });
-  // The map credit sits just above the bar, whatever its height.
-  new ResizeObserver(() => document.body.style.setProperty('--ride-bar', `${$('ride-bar').offsetHeight}px`)).observe($('ride-bar'));
+  // The map credit and the directions fit between the turn and the bar, whatever their heights.
+  const sizes = new ResizeObserver(() => { for (const id of ['turn', 'ride-bar']) document.body.style.setProperty(`--${id}`, `${$(id).offsetHeight}px`); });
+  sizes.observe($('turn'));
+  sizes.observe($('ride-bar'));
   $('end-ride').addEventListener('click', () => {
     if (!ride || Date.now() - sure < 4000) return end();
     sure = Date.now(); // a bump on the handlebars shouldn't end a ride
@@ -174,9 +207,9 @@ export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
   document.addEventListener('visibilitychange', save);
 
   return {
-    /** ride: { points, pieces, steps, notes, metres, seconds, title } */
-    start({ points, pieces, steps, notes, metres, seconds, title }) {
-      begin({ points, pieces, steps, metres, seconds, title, notes: notes.filter((n) => ['gravel', 'rough', 'unknown'].includes(n.kind)).map(({ kind, points: p }) => ({ kind, points: p })) });
+    /** ride: { points, pieces, steps, roads, notes, metres, seconds, title } */
+    start({ points, pieces, steps, roads, notes, metres, seconds, title }) {
+      begin({ points, pieces, steps, roads, metres, seconds, title, notes: notes.filter((n) => ['gravel', 'rough', 'unknown'].includes(n.kind)).map(({ kind, points: p }) => ({ kind, points: p })) });
     },
     /** A ride cut short by the browser closing the page: { carryOn, forget }, or null. */
     unfinished() {

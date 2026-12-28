@@ -6,7 +6,8 @@ import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
 import { placeSearch, titleFor } from '../js/places.js';
-import { directions, facing, follow, say, swing } from '../js/turns.js';
+import { directions, facing, follow, say, swing, roadsAlong, roadNear, measure } from '../js/turns.js';
+import { legs } from '../js/directions.js';
 import { toGpx } from '../js/gpx.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/victoria.graph.gz', import.meta.url)));
@@ -301,4 +302,22 @@ test('the rider faces the way they go, and a stop does not spin them', () => {
   assert.equal(face(stopped, on, 250), 180);
   assert.equal(face(stopped, on, 300), 300, 'the phone was turned');
   assert.equal(face({ speed: 5, heading: 100 }, on, 300), 90);
+});
+
+test('the roads along a ride add up to its kinds of road, and so do its directions', () => {
+  const answer = ask({ km: 20 }), [r] = answer.rides, { points } = line(answer.graph, r.path), at = measure(points);
+  const roads = roadsAlong(answer.graph, r.path), ride = { points, roads, steps: directions(answer.graph, r.path, points) };
+  assert.equal(roads[0].from, 0);
+  assert.equal(roads.at(-1).to, points.length - 1);
+  roads.forEach((road, i) => assert.ok(!i || road.from === roads[i - 1].to, 'gap'));
+  const parts = legs(ride);
+  assert.equal(parts.length, ride.steps.length + 1);
+  r.kinds.forEach((metres, k) => {
+    const along = roads.filter((x) => x.level === k).reduce((sum, x) => sum + at[x.to] - at[x.from], 0);
+    assert.ok(Math.abs(along - metres) < 0.02 * r.metres, `kind ${k}: ${along} of ${metres}`);
+    assert.ok(Math.abs(parts.reduce((sum, p) => sum + p.kinds[k], 0) - along) < 1);
+  });
+  const road = roads.find((x) => x.to - x.from > 3), found = roadNear(ride, points[road.from + 2], 0);
+  assert.equal(found.road, road);
+  assert.ok(found.distance < 1);
 });

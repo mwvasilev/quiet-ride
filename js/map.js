@@ -28,6 +28,7 @@ function style(region) {
       others: { type: 'geojson', data: empty },
       back: { type: 'geojson', data: empty },
       ride: { type: 'geojson', data: empty },
+      lit: { type: 'geojson', data: empty },
     },
     layers: [
       { id: 'land', type: 'background', paint: { 'background-color': '#f1f1ea' } },
@@ -46,6 +47,9 @@ function style(region) {
       labels('towns', ['<=', 'w', 1], 17, '#14302b'),
       // The ride goes over the place names, whose outlines would otherwise break it up.
       { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8d9692', 'line-width': 2.5, 'line-opacity': 0.75 } },
+      // The part someone tapped gets a wide white border, which leaves its own colour to be read.
+      ...[['lit-edge', '#14302b', 22], ['lit', '#fff', 17]].map(([id, color, width]) => ({ id, type: 'line', source: 'lit',
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width } })),
       { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 9 } },
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color], 'line-width': 5 } },
@@ -87,7 +91,7 @@ export async function createMap(region, { onPick, onChoose }) {
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
   const pins = {};
-  let popup, picked = null, moved = null, rider = null; // moved is set while riding
+  let popup, picked = null, moved = null, tapped = null, rider = null; // moved and tapped are set while riding
   // The panel changes height just after a ride or a place is shown, and a map that changes size drops the move it was making.
   // So make that move again, unless the map has been moved by hand since.
   let aim = null;
@@ -97,7 +101,10 @@ export async function createMap(region, { onPick, onChoose }) {
   map.on('movestart', (event) => { if (moved && event.originalEvent) moved(); });
   map.on('click', (event) => {
     if (picked) return picked([event.lngLat.lng, event.lngLat.lat]);
-    if (moved) return;
+    if (moved) {
+      const { lng, lat } = event.lngLat, edge = map.unproject([event.point.x + 24, event.point.y]); // a finger is about this wide
+      return tapped([lng, lat], new maplibregl.LngLat(lng, lat).distanceTo(edge));
+    }
     const other = map.getLayer('others') && map.queryRenderedFeatures([[event.point.x - 12, event.point.y - 12], [event.point.x + 12, event.point.y + 12]], { layers: ['others'] })[0];
     if (other) return onChoose(other.properties.index);
     const at = [event.lngLat.lng, event.lngLat.lat], box = document.createElement('div');
@@ -139,9 +146,13 @@ export async function createMap(region, { onPick, onChoose }) {
       show((duration) => map.easeTo({ center: at, zoom: close, duration }));
     },
     bearing: () => map.getBearing(),
-    /** Start riding, with a function to call when the rider moves the map by hand, or stop with null. */
-    riding(onMoved) {
+    /**
+     * Start riding, with functions to call when the rider moves the map by hand, and when they tap it,
+     * with the spot and how many metres a finger covers. Stop with null.
+     */
+    riding(onMoved, onTapped = null) {
       moved = onMoved;
+      tapped = onTapped;
       aim = null;
       popup?.remove();
       rider?.remove();
@@ -184,8 +195,14 @@ export async function createMap(region, { onPick, onChoose }) {
       await loaded;
       map.getSource('back').setData(points ? feature(points, {}) : empty);
     },
+    /** Pick out a part of the ride, or nothing with null. */
+    async light(points) {
+      await loaded;
+      map.getSource('lit').setData(points ? feature(points, {}) : empty);
+    },
     async draw(rides, chosen, fit) {
       await loaded;
+      this.light(null);
       for (const id of ['nature', 'areas', 'towns']) map.setPaintProperty(id, 'text-opacity', rides.length ? 0.55 : 1);
       map.getSource('others').setData({ type: 'FeatureCollection',
         features: rides.map((r, index) => feature(r.points, { index })).filter((f) => f.properties.index !== chosen) });
@@ -196,9 +213,14 @@ export async function createMap(region, { onPick, onChoose }) {
       ] : [] });
       if (fit && ride) this.fit(rides.flatMap((r) => r.points));
     },
+    /** Show a set of points. While riding, that is between the turn and the bar, without turning the map. */
     fit(points, most = 16) {
       const box = new maplibregl.LngLatBounds(points[0], points[0]);
       points.forEach((p) => box.extend(p));
+      if (moved) {
+        const top = document.getElementById('turn').offsetHeight + 40, bottom = map.getContainer().clientHeight - document.getElementById('ride-bar').offsetTop + 100;
+        return void map.fitBounds(box, { padding: { top, bottom, left: 40, right: 40 }, bearing: map.getBearing(), maxZoom: most, duration: 500 });
+      }
       show((duration) => map.fitBounds(box, { padding: { top: 64, bottom: 36, left: 28, right: 28 }, maxZoom: most, duration }));
     },
   };
