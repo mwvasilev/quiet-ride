@@ -63,8 +63,8 @@ test('Vancouver addresses are found however the direction is written', () => {
   const find = placeSearch([...read('vancouver.places.json'), ...read('vancouver.businesses.json')], read('vancouver.addresses.json'));
   const first = (q) => find(q, CITY_HALL)[0]?.name || '';
   for (const q of ['453 w 12th ave', '453 12th ave w', '453 West 12th Avenue, Vancouver, BC', '453 west twelfth']) assert.equal(first(q), '453 W 12th Ave, Vancouver', q);
-  assert.match(first('13450 104 ave surrey'), /^13450 104 Ave, Surrey/);
-  assert.match(first('13450 104th ave'), /^13450 104 Ave, Surrey/);
+  assert.match(first('13435 104 ave surrey'), /^13435 104 Ave, Surrey/);
+  assert.match(first('13435 104th ave'), /^13435 104 Ave, Surrey/);
   assert.match(first('science world'), /^Science World/);
   assert.match(first('trout lake'), /^Trout Lake/);
 });

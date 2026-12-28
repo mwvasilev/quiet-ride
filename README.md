@@ -23,7 +23,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/graph.js` | Reads the road file |
 | `js/worker.js` | Runs the finder off the main thread |
 | `js/turns.js` | Works out the turns, and follows a rider along them |
-| `js/ride.js` | The riding screen |
+| `js/ride.js`, `js/directions.js` | The riding screen, and the list of turns |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
@@ -74,7 +74,8 @@ Main roads and old railways are smoothed over longer stretches, because they are
 ## Riding
 Keep the page open: a web page gets no location once the phone is locked or you switch apps, so the screen stays on
 while you ride. The map keeps your direction of travel or north at the top; at a stop, the phone's compass is used if you
-allow it. If you leave the route it points the way back, but does not work out a new one.
+allow it. Tap a stretch of the ride to see what kind of road it is, or open the directions
+for every turn with the roads between them. If you leave the route it points the way back, but does not work out a new one.
 
 ## Rebuild the data, or add a region
 Add the region to `tools/regions.json`, then:
@@ -92,7 +93,7 @@ and list it in `data/regions.json`. `--calibrate` compares the traffic guess wit
 | What | Source |
 |---|---|
 | Roads, trails, lanes, surfaces, places, map | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, extract of 21 December 2026. `data/*.graph.gz`, `*.places.json` and `*.pmtiles` are derived from it and available under the same licence |
-| Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades and one-person practices are left out, since many are run from home |
+| Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades, and practices that go by a person's own name, are left out, since many are run from home. `tools/given_names.txt`, from the 1990 United States census (public domain), helps to spot those |
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
 | Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Metro Vancouver list is the register alone |

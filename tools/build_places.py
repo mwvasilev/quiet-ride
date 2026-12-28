@@ -27,6 +27,8 @@ TOURISM = {"museum": "Museum", "attraction": "Attraction", "viewpoint": "Viewpoi
            "camp_site": "Campground", "hotel": "Hotel", "motel": "Hotel", "hostel": "Hostel", "guest_house": "Guest house"}
 SHOP = {"supermarket": "Groceries", "mall": "Shopping centre", "bakery": "Bakery", "farm": "Farm stand",
         "bicycle": "Bike shop", "convenience": "Corner store"}
+# Common first names, from the United States census of 1990.
+GIVEN = set(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "given_names.txt")).read().split())
 # Named things that are no use as somewhere to ride to.
 SKIP = {"parking", "parking_space", "bench", "bicycle_parking", "atm", "vending_machine", "waste_basket", "toilets",
         "drinking_water", "charging_station", "bicycle_rental", "car_sharing", "post_box", "recycling", "telephone"}
@@ -127,9 +129,15 @@ KEEP = {"shopping": "Shop", "food_and_drink": "Restaurant", "sports_and_recreati
         "arts_and_entertainment": "Attraction", "cultural_and_historic": "Historic site", "lodging": "Hotel",
         "community_and_government": "Community service", "health_care": "Clinic"}
 DROP = {"private_lodging", "sport_league", "sport_team", "personal_or_beauty_service", "historic_site", "spiritual_advising",
-        "behavioral_or_mental_health_clinic", "complementary_and_alternative_medicine", "physical_medicine_and_rehabilitation",
-        "tutoring_service", "atm", "medical_service", "food_service", "vehicle_dealer", "educational_service",
-        "diagnostics_imaging_or_lab_service", "public_utility"}
+        "atm", "food_service", "vehicle_dealer", "public_utility"}
+# Many people in these lines of work practise from home under their own name.
+PRACTICE = {"behavioral_or_mental_health_clinic", "complementary_and_alternative_medicine", "physical_medicine_and_rehabilitation",
+            "tutoring_service", "medical_service", "educational_service", "diagnostics_imaging_or_lab_service"}
+TRADE = set("""clinic clinics centre center group associates services service svc health healthcare wellness physio physiotherapy
+    chiropractic chiro counselling counseling psychology psychological psychotherapy therapy therapies therapeutic rehab
+    rehabilitation acupuncture massage medical medicine dental laboratory laboratories lab labs imaging care homecare hospice
+    learning tutoring academy school education centres sports sport performance integrated natural naturopathic osteopathy
+    pharmacy studio society institute foundation house manor and""".split())
 KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_store": "Pharmacy", "coffee_shop": "Café",
          "cafe": "Café", "bakery": "Bakery", "bar": "Bar", "pub": "Pub", "brewery": "Brewery", "winery": "Winery",
          "library": "Library", "museum": "Museum", "park": "Park", "beach": "Beach", "farm": "Farm", "marina": "Marina",
@@ -141,7 +149,22 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
          "animal_or_pet_service": "Pets", "airport": "Airport", "gas_station": "Gas station", "bank_or_credit_union": "Bank",
          "vision_or_eye_care_clinic": "Eye clinic", "playground": "Playground", "bed_and_breakfast": "Guest house",
          "garden": "Park", "government_office": "Government office", "non_alcoholic_beverage_venue": "Café",
-         "elementary_school": "School", "recreational_trail_or_path": "Trail"}
+         "elementary_school": "School", "tutoring_service": "Tutoring", "educational_service": "Learning centre", "recreational_trail_or_path": "Trail"}
+
+
+# Towns that are also first names.
+PLACE_WORDS = {"victoria", "sidney", "richmond", "langley", "delta", "surrey", "vancouver"}
+
+
+def someone(name):
+    """Whether a listing goes by a person's own name, which often means it is their home."""
+    if re.search(r"\bdr\b|\b(ph\.?d|m\.?d|n\.?d|m\.?sc|r\.? ?psych|r\.?m\.?t|r\.?c\.?c|r\.?ac|psychologist|acupuncturist|pathologist)\b", name, re.I):
+        return True
+    words = re.findall(r"[a-z]+", name.lower().replace("'", "").replace("’", ""))
+    given = [w in GIVEN and w not in PLACE_WORDS for w in words]
+    if any(first and second not in TRADE for first, second in zip(given, words[1:])):
+        return True
+    return not TRADE & set(words) and (any(given) or any(len(w) == 1 for w in words))
 
 
 CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
@@ -188,7 +211,7 @@ def from_overture(release, box):
     data = ds.dataset(f"overturemaps-us-west-2/release/{release}/theme=places/type=place/", filesystem=s3)
     x, y = pc.field("bbox", "xmin"), pc.field("bbox", "ymin")
     table = data.to_table(filter=(x >= box[0]) & (x <= box[2]) & (y >= box[1]) & (y <= box[3]),
-                          columns=["names", "geometry", "confidence", "basic_category", "taxonomy", "addresses", "operating_status"])
+                          columns=["names", "geometry", "confidence", "basic_category", "taxonomy", "addresses", "operating_status", "websites"])
     rows = []
     for p in table.to_pylist():
         tree, sort = (p["taxonomy"] or {}).get("hierarchy") or [""], p["basic_category"] or ""
@@ -196,17 +219,26 @@ def from_overture(release, box):
         name = re.sub(r"\s+", " ", p["names"]["primary"] or "").strip()
         name = re.sub(r",? (BC|B\.C\.?|British Columbia)(,? Canada)?\.?$", "", name)
         name = re.sub(rf", ({CITIES})$", "", name)
-        if not kind or DROP & {sort, *tree} or (p["confidence"] or 0) < 0.7 or len(name) > 60 \
+        if not kind or DROP & {sort, *tree} or len(name) > 60 \
                 or p["operating_status"] in ("permanently_closed", "temporarily_closed"):
             continue
+        # The data is less sure of some real places. A website and a street number make up for that.
+        line = ((p["addresses"] or [{}])[0].get("freeform") or "").split(",")[0]
+        sure = p["confidence"] or 0
+        if sure < 0.5 or (sure < 0.7 and not (p["websites"] and re.search(r"\d", line))):
+            continue
+        if (sure < 0.7 or PRACTICE & {sort, *tree}) and someone(name):
+            continue
+        if re.search(r"cannabis|insurance|dispensary", name, re.I):
+            kind = "Shop"
         # Some small clinics are filed as hospitals. The real ones have it in the name or are listed with full confidence.
         if kind == "Hospital" and "hospital" not in name.lower() and p["confidence"] < 0.99:
             kind = "Clinic"
         if re.match(r"dr\b", name, re.I):
             continue
         at = shapely.from_wkb(p["geometry"])
-        line = ((p["addresses"] or [{}])[0].get("freeform") or "").split(",")[0]
-        street = re.sub(r"^\s*(?:(?:unit|suite|ste|#)\s*)?[\w-]*\d[\w-]*\s+", "", line, flags=re.I).split("#")[0].strip()
+        street = re.sub(r"^\s*(?:(?:unit|suite|ste|#)\s*)?[\w-]*\d[\w-]*\s+", "", line, flags=re.I).split("#")[0]
+        street = re.sub(r"(^|\s+)(unit|suite|ste)\b.*", "", street, flags=re.I).strip()
         rows.append([name, kind, round(at.x, 5), round(at.y, 5), 0, street if len(street) < 30 else "", ""])
     return rows
 
