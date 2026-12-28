@@ -1,7 +1,7 @@
 // Finds rides. Everything here runs on the phone; nothing about the ride is sent anywhere.
 import {
   AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, LANE_GAP, HOP, PAVED, GRAVEL, ROUGH, UNKNOWN,
-  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, isWalk, isBeside, isLink, isHeavy, isPath,
+  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, isWalk, isBeside, isLink, isHeavy, isPath, isTrail,
   streetName, shape, between, nearest, withStops,
 } from './graph.js';
 
@@ -13,7 +13,7 @@ import {
 //   lane     busy roads with a painted bike lane
 //   busy     busy roads with no bike lane; never when traffic is 2, apart from the short bits in graph.js
 //   rough    dirt, single track and rough forest roads
-//   gravel   0 none, 1 some (GRAVEL_SHARE of a ride at most), 2 any amount
+//   gravel   0 none, 1 bike trails, and loose gravel for GRAVEL_SHARE of a ride at most, 2 any amount
 
 export const DEFAULTS = { traffic: 1, hills: 1, scenic: 1, some: true, lane: true, busy: true, gravel: 1, rough: false };
 export const GRAVEL_SHARE = 0.25;
@@ -25,9 +25,12 @@ const TRAFFIC = [
 ];
 const HILLS = [{ up: 4, steep: 0.2 }, { up: 25, steep: 2.5 }, { up: 60, steep: 7 }];
 const SCENIC = [0, 0.4, 1.1];
-const GRAVEL_COST = [Infinity, 1.3, 1.05];
+const GRAVEL_COST = [Infinity, 1.3, 1.05], TRAIL_GRAVEL_COST = 1.05;
 const NARROW_GATE = 150;
 const HOP_COST = 150; // each one, so that a ride never strings them together along a busy road
+
+/** Gravel that counts towards the limit. A rail trail like the Galloping Goose does not: it is what these rides are for. */
+const isLoose = (g, d) => surface(g, d) === GRAVEL && !isTrail(g, d);
 
 const bareBusy = (prefs) => prefs.busy && prefs.traffic < 2;
 
@@ -55,7 +58,8 @@ export function price(g, prefs) {
     if (bikeLane(g, d) === 1 && each > 1.2) each = 1 + (each - 1) * t.lane;
     if (isBeside(g, d)) each += 0.12;
     const kind = surface(g, d);
-    if (kind === GRAVEL) each *= prefs.gravelCost || GRAVEL_COST[prefs.gravel];
+    if (kind === GRAVEL && isTrail(g, d)) each *= TRAIL_GRAVEL_COST;
+    else if (kind === GRAVEL) each *= prefs.gravelCost || GRAVEL_COST[prefs.gravel];
     else if (kind === ROUGH) each *= 1.5;
     else if (kind === UNKNOWN && isPath(g, d)) each *= 1.15;
     each *= 1 + s * (1 - g.scenic[d >> 1] / 255);
@@ -208,16 +212,17 @@ function withoutKnots(g, path, keep) {
 // ------------------------------------------------------------------ describing a ride
 
 /**
- * Speed on the flat in km/h, and extra seconds for each metre climbed. Worked out from typical weights and power
- * (about 100 W from an easy rider, 250 W more from a motor), not measured on real rides.
+ * Speed on the flat in km/h, extra seconds for each metre climbed, and seconds won back for each metre down. Worked out from
+ * typical weights and power (an easy rider on the flat pushes about a third harder uphill), not measured on real rides.
  */
 export const BIKES = {
-  'electric-trailer': { name: 'Electric bike with a trailer', short: 'E-bike + trailer', speed: 19, climb: 2 },
-  electric: { name: 'Electric bike', short: 'E-bike', speed: 22, climb: 1.5 },
-  trailer: { name: 'Regular bike with a trailer', short: 'Bike + trailer', speed: 14, climb: 10 },
-  regular: { name: 'Regular bike', short: 'Regular bike', speed: 17, climb: 7 },
-  kid: { name: 'Kid riding along', short: 'Kid riding too', speed: 10, climb: 10 },
+  'electric-trailer': { name: 'Electric bike with a trailer', short: 'E-bike + trailer', speed: 19, climb: 2, drop: 1.5 },
+  electric: { name: 'Electric bike', short: 'E-bike', speed: 22, climb: 1.5, drop: 1 },
+  trailer: { name: 'Regular bike with a trailer', short: 'Bike + trailer', speed: 14, climb: 10, drop: 4 },
+  regular: { name: 'Regular bike', short: 'Regular bike', speed: 17, climb: 7, drop: 3 },
+  kid: { name: 'Kid riding along', short: 'Kid riding too', speed: 10, climb: 10, drop: 4 },
 };
+const MOST_WON = 0.3; // of the time on the flat, since nobody lets a trailer run down a steep hill
 const WALK_SPEED = 1.1; // metres a second pushing the bike
 const SIGNAL_SECONDS = 5, CROSSING_SECONDS = 8; // a junction with lights is often two or three signal points
 
@@ -229,9 +234,11 @@ function crosses(g, before, after) {
 
 /** Seconds for the edge at position i of a path, on this bike, with the wait to get onto it. */
 function seconds(g, path, i, bike) {
-  const d = path[i], pace = isWalk(g, d) ? WALK_SPEED : (bike.speed / 3.6) * (surface(g, d) === GRAVEL ? 0.88 : surface(g, d) === ROUGH ? 0.7 : 1);
+  const d = path[i], kind = surface(g, d);
+  const pace = isWalk(g, d) ? WALK_SPEED : (bike.speed / 3.6) * (isLoose(g, d) ? 0.88 : kind === GRAVEL ? 0.94 : kind === ROUGH ? 0.7 : 1);
+  const flat = metres(g, d) / pace, won = isWalk(g, d) ? 0 : Math.min(climb(g, d ^ 1) * bike.drop, flat * MOST_WON);
   const wait = !i ? 0 : g.flags[tail(g, d)] & SIGNAL ? SIGNAL_SECONDS : crosses(g, path[i - 1], d) ? CROSSING_SECONDS : 0;
-  return metres(g, d) / pace + climb(g, d) * bike.climb + wait;
+  return flat + climb(g, d) * bike.climb - won + wait;
 }
 
 /** Stretches of one kind along a ride, joined across gaps shorter than `gap` metres. */
@@ -256,7 +263,7 @@ function stretches(g, path, test, { gap, least, start }) {
 
 export function describe(g, path, bike) {
   const r = { path, metres: 0, seconds: 0, up: 0, steep: 0, by: [0, 0, 0, 0], kinds: [0, 0, 0, 0, 0, 0], busyLane: 0, protectedLane: 0,
-    counted: 0, road: 0, gravel: 0, rough: 0, unknownPath: 0, unknownStreet: 0, walk: 0, scenic: 0, water: 0,
+    counted: 0, road: 0, gravel: 0, loose: 0, rough: 0, unknownPath: 0, unknownStreet: 0, walk: 0, scenic: 0, water: 0,
     repeated: 0, notes: [], profile: [] };
   const seen = new Set();
   if (path.length) r.profile.push([0, g.height[tail(g, path[0])] / 10]);
@@ -280,6 +287,7 @@ export function describe(g, path, bike) {
       if (g.count[e]) r.counted += m;
     }
     if (kind === GRAVEL) r.gravel += m;
+    if (isLoose(g, d)) r.loose += m;
     if (kind === ROUGH) r.rough += m;
     if (kind === UNKNOWN) r[isPath(g, d) ? 'unknownPath' : 'unknownStreet'] += m;
     if (isWalk(g, d)) r.walk += m;
@@ -491,7 +499,9 @@ export function findRides(network, ask) {
   const none = { problem: narrowed ? 'no-quiet-way' : 'no-way' };
   const distance = (path) => path.reduce((sum, d) => sum + metres(g, d), 0);
   const time = (path) => path.reduce((sum, d, i) => sum + seconds(g, path, i, bike), 0);
-  const gravelly = (path) => path.reduce((sum, d) => sum + (surface(g, d) === GRAVEL ? metres(g, d) : 0), 0) / distance(path) > GRAVEL_SHARE;
+  const total = (path, test) => path.reduce((sum, d) => sum + (test(d) ? metres(g, d) : 0), 0);
+  const gravelly = (path) => total(path, (d) => isLoose(g, d)) / distance(path) > GRAVEL_SHARE;
+  const leastBusy = (list) => Math.min(...list.map((c) => total(c.path, (d) => look(g, d) === 5)));
   const length = ask.km ? distance : time;
   const target = ask.km ? ask.km * 1000 : (ask.minutes || 0) * 60;
 
@@ -540,16 +550,11 @@ export function findRides(network, ask) {
 
   if (ask.end && between(g, ask.start, ask.end) < 30) return { problem: 'same-place' };
   let { prices, candidates, tooShort } = attempt(prefs);
-  let tooMuchGravel = false;
   if (prefs.gravel === 1 && candidates.length) {
     let mild = candidates.filter((c) => !gravelly(c.path));
-    if (!mild.length) {
-      const again = attempt({ ...prefs, gravelCost: 4 });
-      mild = again.candidates.filter((c) => !gravelly(c.path));
-      if (!mild.length) candidates = again.candidates;
-    }
-    if (mild.length) candidates = mild;
-    else tooMuchGravel = true;
+    if (!mild.length) mild = attempt({ ...prefs, gravelCost: 4 }).candidates.filter((c) => !gravelly(c.path));
+    // Gravel is never avoided by going onto busy roads instead.
+    if (mild.length && leastBusy(mild) <= leastBusy(candidates) + 300) candidates = mild;
   }
   if (!candidates.length) return none;
 
@@ -579,7 +584,7 @@ export function findRides(network, ask) {
       if (chosen.length < 3 && !chosen.includes(ride) && ride.score < chosen[0].score * 1.7 && chosen.every((c) => overlap(g, c, ride) < most)) chosen.push(ride);
     }
   }
-  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel, fromEnd: ask.end ? spots[1].distance : 0 };
+  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromEnd: ask.end ? spots[1].distance : 0 };
 }
 
 /** A second or third ride has to be better at something. */

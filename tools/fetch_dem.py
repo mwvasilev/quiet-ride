@@ -1,4 +1,4 @@
-"""Save bare-ground heights for a region at 8 m, from Canada's lidar elevation model (HRDEM Mosaic).
+"""Save bare-ground heights for a region at 4 m, from Canada's lidar elevation model (HRDEM Mosaic).
 
 usage: python3 tools/fetch_dem.py REGION OUT.tif
 """
@@ -14,7 +14,7 @@ from rasterio.warp import transform_bounds
 from shapely.geometry import box, shape
 
 BASE = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/"
-CELL = 8
+CELL = 4
 
 region = json.load(open("tools/regions.json"))[sys.argv[1]]
 west, south, east, north = transform_bounds("EPSG:4326", region["utm"], *region["bbox"])
@@ -30,7 +30,7 @@ dem = np.full((height, width), np.nan, "float32")
 for tile in tiles:
     url = f"/vsicurl/{BASE}hrdem-mosaic-2m/{tile}-mosaic-2m-dtm.tif"
     try:
-        with rasterio.open(url, OVERVIEW_LEVEL=1) as src, WarpedVRT(
+        with rasterio.open(url, OVERVIEW_LEVEL=0) as src, WarpedVRT(
             src, crs=region["utm"], transform=transform, width=width, height=height,
             resampling=rasterio.enums.Resampling.bilinear,
         ) as vrt:

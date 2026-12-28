@@ -80,8 +80,19 @@ test('road types that are off are never used', () => {
 test('gravel stays under its share, or the answer says it could not', () => {
   for (const start of [PARK, [-123.4186, 48.4905]]) {
     const answer = ask({ start, km: 20 });
-    if (!answer.tooMuchGravel) for (const r of check(answer, { loop: true })) assert.ok(r.gravel / r.metres <= GRAVEL_SHARE);
+    if (!answer.tooMuchGravel) for (const r of check(answer, { loop: true })) assert.ok(r.loose / r.metres <= GRAVEL_SHARE);
   }
+});
+
+test('gravel never pushes a ride off a bike trail and onto a busy road', () => {
+  // The Galloping Goose is gravel for most of the way to Sooke. The other way is the highway.
+  const POTHOLES = [-123.71317, 48.4289], HILLSIDE = [-123.3365, 48.446];
+  const answer = ask({ start: HILLSIDE, end: POTHOLES });
+  const [r] = check(answer), goose = r.path.filter((d) => net.streetName(answer.graph, d) === 'Galloping Goose Regional Trail').reduce((sum, d) => sum + net.metres(answer.graph, d), 0);
+  assert.ok(goose > 0.7 * r.metres, `${goose} of ${r.metres} m on the trail`);
+  assert.ok(r.kinds[5] < 0.01 * r.metres, `${r.kinds[5]} m of busy road`);
+  // Choosing no gravel is still up to the rider.
+  for (const other of check(ask({ start: HILLSIDE, end: POTHOLES }, { gravel: 0 }))) assert.equal(other.gravel, 0);
 });
 
 test('gravel is always called out', () => {
@@ -131,6 +142,15 @@ test('heights are believable', () => {
   const at = (p) => g.height[net.headOf(g, net.nearest(g, p).edge * 2)] / 10;
   assert.ok(at([-123.3703, 48.42]) < 15); // the Inner Harbour
   assert.ok(at([-123.325, 48.457]) > 80); // Mount Tolmie
+  // Trains can't climb steep hills, so neither does an old railway.
+  let length = 0, up = 0;
+  for (let e = 0; e < g.a.length; e++) {
+    if (net.streetName(g, e * 2) !== 'Galloping Goose Regional Trail') continue;
+    length += net.metres(g, e * 2);
+    up += net.climb(g, e * 2) + net.climb(g, e * 2 + 1);
+    assert.ok(Math.max(net.steepest(g, e * 2), net.steepest(g, e * 2 + 1)) < 8, `${net.steepest(g, e * 2)}% on the Goose`);
+  }
+  assert.ok(up / length < 0.012, `${up} m up and down in ${length} m`);
 });
 
 const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/victoria.${name}.json`, import.meta.url)));
@@ -146,6 +166,9 @@ test('search forgives typing mistakes and finds everyday places', () => {
   assert.match(first('17 mile'), /^17 Mile House/);
   assert.match(first('arbutus road'), /^Arbutus Rd/);
   assert.deepEqual(find('zzzzqq', PARK), []);
+  const parks = find('sooke potholes regional', PARK).filter((p) => p.name === 'Sooke Potholes Regional Park');
+  assert.equal(parks.length, 1);
+  assert.ok(net.nearest(g, parks[0].at).distance < 300, 'a big park is pinned where people arrive');
   const red = find('red barn market', PARK).filter((p) => p.name === 'Red Barn Market');
   assert.equal(new Set(red.map((p) => p.kind)).size, red.length, 'branches are told apart by street');
 });

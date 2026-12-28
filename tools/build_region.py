@@ -16,6 +16,7 @@ import sys
 import numpy as np
 import osmium
 import rasterio
+import scipy.sparse.linalg
 import shapely
 from pyproj import Transformer
 from rasterio.features import rasterize
@@ -73,6 +74,12 @@ def surface_of(tags):
     if kind in ("path", "bridleway") and tags.get("bicycle") not in ("designated", "official"):
         return SURF_ROUGH
     return SURF_UNKNOWN
+
+
+def is_trail(tags):
+    """A way built or signed for bikes, in fair shape or better, paved or not. Its gravel is good enough for a trailer."""
+    return tags["highway"] not in DRIVE and surface_of(tags) != SURF_ROUGH and tags.get("smoothness") != "bad" and (
+        tags["highway"] == "cycleway" or tags.get("bicycle") in ("designated", "official"))
 
 
 def ridable(tags):
@@ -358,8 +365,11 @@ def is_junction(i):
 
 
 class Edge:
-    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy".split()
+    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy trail rail".split()
 
+
+OLD_RAIL = {"abandoned", "disused", "razed"}
+rail_names = {t["name"] for t, _, _ in ways if t.get("railway") in OLD_RAIL and "name" in t}
 
 edges = []
 for t, ids, mode in ways:
@@ -385,6 +395,8 @@ for t, ids, mode in ways:
         if length < 0.05 or (mode == "walk" and length > 200):
             continue
         e.kind, e.mode, e.fwd, e.back, e.name, e.surf = kind, mode, fwd, back, name, surface_of(t)
+        e.trail = is_trail(t)
+        e.rail = kind not in DRIVE and (t.get("railway") in OLD_RAIL or name in rail_names)
         e.limit = t.get("maxspeed", "?")
         e.link = kind == "service" and t.get("service") in ("driveway", "parking_aisle")
         e.count = count_for(name, kind, e.xy) if kind in DRIVE and kind != "service" else -1
@@ -468,7 +480,7 @@ flags = {i: node_flags(i) for i in at_node}
 
 def same(e, f):
     return (e.cat, e.lane, e.fwd, e.back) == (f.cat, f.lane, f.fwd, f.back) and all(
-        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy"))
+        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy", "trail", "rail"))
 
 
 def flip(e):
@@ -510,29 +522,60 @@ for t, way_ids, _ in ways:
     if t.get("bridge", "no") != "no" or t.get("tunnel", "no") != "no":
         for p, q in zip(way_ids, way_ids[1:]):
             spans |= {(nodes[p], nodes[q]), (nodes[q], nodes[p])}
-node_xy = np.array([TO_UTM.transform(*nodes[i]) for i in ids])
-node_h = height(node_xy)
+STEP = 10           # metres between the heights used
 STEEP = 0.06
+# How far along a way, in metres, its height is evened out. Roads and railways were dug and filled to a steady slope, but the
+# lidar squares beside a cutting or a bank also take in the hillside, and a road rebuilt since then still shows the old hill.
+EVEN = {"motorway": 60, "trunk": 60, "primary": 60, "secondary": 40}
+EVEN_RAIL, EVEN_OTHER = 120, 15
 
 
-def climb(e, ha, hb):
-    """Up and steep metres each way. Heights are smoothed over about 40 m, and bridges run straight across."""
-    step = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(e.xy, axis=0).T))])
-    total = step[-1]
-    n = max(2, int(round(total / 10)) + 1)
-    at = np.linspace(0, total, n)
-    line = np.column_stack([np.interp(at, step, e.xy[:, 0]), np.interp(at, step, e.xy[:, 1])])
-    h = height(line)
-    over = np.array([pair in spans for pair in zip(e.pts, e.pts[1:])])
-    h[over[np.clip(np.searchsorted(step, at, "right") - 1, 0, len(over) - 1)]] = np.nan
-    h[0], h[-1] = ha, hb
-    if np.isnan(h).any():
-        ok = ~np.isnan(h)
-        h = np.interp(at, at[ok], h[ok]) if ok.any() else np.zeros(n)
-    if n > 5:
-        pad = np.concatenate([2 * h[0] - h[2:0:-1], h, 2 * h[-1] - h[-2:-4:-1]])
-        h = np.convolve(pad, [0.1, 0.2, 0.4, 0.2, 0.1], "valid")
-        h[0], h[-1] = ha, hb
+def fit_heights():
+    """Heights at every node and every STEP metres along every edge, fitted together so that edges agree where they meet.
+
+    Minimises the squared distance to the lidar plus EVEN^2 times the squared slope. Points far from the fit then count for
+    less, which is what drops a bank or an old hill. Points on bridges and in tunnels don't count, so those run straight.
+    """
+    points = [np.array([TO_UTM.transform(*nodes[i]) for i in ids])]
+    trust, scale, rows, inside_of = [np.zeros(len(ids))], [np.full(len(ids), 3.0)], [], []
+    first = len(ids)
+    for e in edges:
+        step = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(e.xy, axis=0).T))])
+        n = max(1, int(round(step[-1] / STEP)))
+        at = np.linspace(0, step[-1], n + 1)
+        line = np.column_stack([np.interp(at, step, e.xy[:, 0]), np.interp(at, step, e.xy[:, 1])])
+        over = np.array([pair in spans for pair in zip(e.pts, e.pts[1:])])
+        over = over[np.clip(np.searchsorted(step, at, "right") - 1, 0, len(over) - 1)]
+        number = np.concatenate([[ids[e.a]], np.arange(first, first + n - 1), [ids[e.b]]])
+        first += n - 1
+        each = step[-1] / n
+        even = EVEN_RAIL if e.rail else EVEN.get(e.kind.replace("_link", ""), EVEN_OTHER)
+        points.append(line[1:-1])
+        trust.append(np.where(over[1:-1], 0, each))
+        scale.append(np.full(n - 1, 1.0 if e.rail else 3.0))
+        trust[0][number[0]] += 0 if over[0] else each / 2
+        trust[0][number[-1]] += 0 if over[-1] else each / 2
+        rows.append((number[:-1], number[1:], np.full(n, even ** 2 / max(each, 0.5))))
+        inside_of.append((at, number))
+    points, trust, scale = np.concatenate(points), np.concatenate(trust), np.concatenate(scale)
+    p, q, stiff = (np.concatenate(v) for v in zip(*rows))
+    lidar = height(points)
+    trust[np.isnan(lidar)] = 0
+    lidar = np.nan_to_num(lidar)
+    size = len(points)
+    slope = scipy.sparse.coo_matrix((np.concatenate([stiff, stiff, -stiff, -stiff]), (np.concatenate([p, q, p, q]),
+                                    np.concatenate([p, q, q, p]))), (size, size)).tocsc()
+    weight = np.ones(size)
+    for _ in range(6):
+        w = trust * weight + 1e-6
+        fit = scipy.sparse.linalg.spsolve(slope + scipy.sparse.diags(w, format="csc"), w * lidar)
+        weight = 1 / np.maximum(1, np.abs(fit - lidar) / scale)
+    return fit, inside_of
+
+
+def climb(at, h):
+    """Up and steep metres each way."""
+    total, n = at[-1], len(at)
     # Drop wiggles under 1 m so flat trails stay flat.
     keep = [h[0]]
     trend = 0
@@ -556,26 +599,8 @@ def climb(e, ha, hb):
             max(0, grade.max()) * 100, max(0, -grade.min()) * 100, total)
 
 
-# Points in the middle of a bridge take their height from the points around them.
-on_span, touches = np.zeros(len(ids), int), np.zeros(len(ids), int)
-for e in edges:
-    for end, pair in ((ids[e.a], tuple(e.pts[:2])), (ids[e.b], tuple(e.pts[-2:]))):
-        touches[end] += 1
-        on_span[end] += pair in spans
-node_h[(touches > 1) & (on_span == touches)] = np.nan
-for _ in range(20):
-    total, weight = np.zeros(len(ids)), np.zeros(len(ids))
-    for e in edges:
-        a, b = ids[e.a], ids[e.b]
-        w = 1 / max(1, np.hypot(*(node_xy[a] - node_xy[b])))
-        for p, q in ((a, b), (b, a)):
-            if np.isnan(node_h[p]) and not np.isnan(node_h[q]):
-                total[p] += w * node_h[q]
-                weight[p] += w
-    if not weight.any():
-        break
-    node_h[weight > 0] = total[weight > 0] / weight[weight > 0]
-node_h = np.where(np.isnan(node_h), 0, node_h)
+fitted, along = fit_heights()
+node_h = fitted[:len(ids)]
 
 # ---------------------------------------------------------------- write the graph
 
@@ -583,9 +608,9 @@ names = {"": 0}
 used_counts = {}
 cols = collections.defaultdict(list)
 geom, geom_at = [], [0]
-for e in edges:
+for e, (at, number) in zip(edges, along):
     a, b = ids[e.a], ids[e.b]
-    up, down, steep_f, steep_b, max_f, max_b, length = climb(e, node_h[a], node_h[b])
+    up, down, steep_f, steep_b, max_f, max_b, length = climb(at, fitted[number])
     line = shapely.simplify(LineString(e.xy), 1.5)
     keep = {tuple(p) for p in line.coords}
     pts = [p for p, q in zip(e.pts, e.xy) if tuple(q) in keep]
@@ -598,7 +623,7 @@ for e in edges:
     cols["steepDown"].append(round(steep_b))
     cols["maxUp"].append(min(255, round(max_f * 5)))
     cols["maxDown"].append(min(255, round(max_b * 5)))
-    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7)
+    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7 | e.trail << 8)
     cols["calm"].append(e.cat[0] | e.cat[1] << 2 | e.lane[0] << 4 | e.lane[1] << 6)
     cols["scenic"].append(round(e.scenic * 255))
     cols["water"].append(round(e.water * 255))
@@ -609,7 +634,7 @@ for e in edges:
     geom_at.append(len(geom))
 
 TYPES = {"a": "u4", "b": "u4", "len": "u4", "up": "u2", "down": "u2", "steepUp": "u2", "steepDown": "u2",
-         "name": "u2", "count": "u2"}
+         "name": "u2", "count": "u2", "way": "u2"}
 blocks = [("lon", "i4", [round(nodes[i][0] * 1e5) for i in ids]), ("lat", "i4", [round(nodes[i][1] * 1e5) for i in ids]),
           ("geomAt", "u4", geom_at)]
 blocks += [(k, TYPES[k], cols[k]) for k in TYPES]
