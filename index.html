@@ -45,48 +45,29 @@
       <div class="field">
         <label for="end">To</label>
         <input id="end" type="text" enterkeyhint="search" placeholder="Nowhere, just a loop" role="combobox" aria-expanded="false" aria-controls="end-list" aria-autocomplete="list">
+        <select id="trip" name="trip" aria-label="Trip" hidden><option value="one">One way</option><option value="back">Round trip</option></select>
         <button type="button" class="clear" data-for="end" aria-label="Make it a loop" hidden>×</button>
         <ul id="end-list" role="listbox" hidden></ul>
       </div>
     </div>
     <p id="where" class="hint" role="status"></p>
-    <fieldset id="trip" class="seg" hidden>
-      <legend class="sr">Trip</legend>
-      <label><input type="radio" name="trip" value="one" checked><span>One way</span></label>
-      <label><input type="radio" name="trip" value="back"><span>There and back</span></label>
-    </fieldset>
-
     <fieldset class="long">
       <legend class="sr">How long</legend>
-      <div class="amount"><output id="amount" for="slider">1 hour</output><button type="button" class="quiet" id="unit"></button></div>
-      <input id="slider" type="range" aria-label="How long">
+      <div class="amount"><output id="amount" for="slider">1 hour</output><input id="slider" type="range" aria-label="How long"><button type="button" class="quiet" id="unit"></button></div>
     </fieldset>
 
-    <div class="wants">
-      <label class="want"><span>Bike</span><select id="bike"></select></label>
-      <fieldset class="want seg"><legend class="sr">Traffic</legend><span aria-hidden="true">Traffic</span>
-        <label><input type="radio" name="traffic" value="0"><span>Some is fine</span></label>
-        <label><input type="radio" name="traffic" value="1"><span>Mostly quiet</span></label>
-        <label><input type="radio" name="traffic" value="2"><span>No busy roads</span></label>
-      </fieldset>
-      <p id="traffic-note" class="hint" hidden></p>
-      <fieldset class="want seg"><legend class="sr">Hills</legend><span aria-hidden="true">Hills</span>
-        <label><input type="radio" name="hills" value="0"><span>Bring them</span></label>
-        <label><input type="radio" name="hills" value="1"><span>Gentle</span></label>
-        <label><input type="radio" name="hills" value="2"><span>Very flat</span></label>
-      </fieldset>
-      <fieldset class="want seg"><legend class="sr">Views</legend><span aria-hidden="true">Views</span>
-        <label><input type="radio" name="scenic" value="0"><span>Not fussed</span></label>
-        <label><input type="radio" name="scenic" value="1"><span>Nice to have</span></label>
-        <label><input type="radio" name="scenic" value="2"><span>Worth a detour</span></label>
-      </fieldset>
+    <div class="chips">
+      <select id="bike" aria-label="Bike"></select>
+      <select name="traffic" aria-label="Traffic"><option value="0">Some traffic is fine</option><option value="1">Mostly quiet</option><option value="2">No busy roads</option></select>
+      <select name="hills" aria-label="Hills"><option value="0">Any hills</option><option value="1">Gentle hills</option><option value="2">Very flat</option></select>
+      <select name="scenic" aria-label="Views"><option value="0">Any views</option><option value="1">Nice views</option><option value="2">Best views</option></select>
+      <button type="button" id="roads" aria-expanded="false" aria-controls="types">Road types</button>
     </div>
 
-    <details id="types">
-      <summary><span>Road types</span><span id="types-now"></span></summary>
+    <div id="types" hidden>
       <label class="switch"><span>Streets with some traffic</span><input type="checkbox" name="some"></label>
-      <label class="switch"><span>Busy roads with a painted bike lane</span><input type="checkbox" name="lane"></label>
-      <label class="switch"><span>Busy roads with no bike lane<small>Only when there is no good way around</small></span><input type="checkbox" name="busy"></label>
+      <label class="switch"><span>Busy roads with a painted bike lane<small id="lane-note">Used even with “No busy roads”</small></span><input type="checkbox" name="lane"></label>
+      <label class="switch"><span>Busy roads with no bike lane<small id="busy-note">Only when there is no good way around</small></span><input type="checkbox" name="busy"></label>
       <label class="switch"><span>Rough trails and single track<small>Not for a trailer. Check that bikes are allowed</small></span><input type="checkbox" name="rough"></label>
       <fieldset class="seg"><legend>Gravel</legend>
         <label><input type="radio" name="gravel" value="0"><span>None</span></label>
@@ -94,7 +75,7 @@
         <label><input type="radio" name="gravel" value="2"><span>Any</span></label>
       </fieldset>
       <p class="hint">Paths, separated bike lanes and quiet streets are always used. Stairs never are.</p>
-    </details>
+    </div>
 
     <div class="go"><button type="submit" class="main" id="find">Find rides</button></div>
   </form>
