@@ -166,6 +166,8 @@ test('search forgives typing mistakes and finds everyday places', () => {
   assert.match(first('17 mile'), /^17 Mile House/);
   assert.match(first('arbutus road'), /^Arbutus Rd/);
   assert.deepEqual(find('zzzzqq', PARK), []);
+  assert.match(first('hillside physio'), /^Hillside Physiotherapy/);
+  assert.ok(!read('businesses').some(([name]) => /^dr\b/i.test(name)), 'nobody is listed under their own name');
   const parks = find('sooke potholes regional', PARK).filter((p) => p.name === 'Sooke Potholes Regional Park');
   assert.equal(parks.length, 1);
   assert.ok(net.nearest(g, parks[0].at).distance < 300, 'a big park is pinned where people arrive');
