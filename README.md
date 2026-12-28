@@ -32,7 +32,9 @@ Each stretch of road is one of four kinds:
 | Away from cars | A path or trail, or a bike lane physically separated from traffic |
 | Quiet street | Up to 1,500 vehicles a day |
 | Some traffic | 1,500 to 4,000 |
-| Busy road | Over 4,000, shown apart when it has a painted bike lane |
+| Busy road | Over 4,000, listed apart when it has a painted bike lane |
+
+The map joins the first two as "calm", to keep it readable.
 
 Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.

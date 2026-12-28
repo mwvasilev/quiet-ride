@@ -13,6 +13,7 @@
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
+<button id="change" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Change</button>
 <button id="locate" type="button" aria-label="Show where I am">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
 </button>
@@ -37,23 +38,20 @@
     <p id="where" class="hint" role="status"></p>
 
     <fieldset id="trip" class="seg" hidden>
-      <legend>Trip</legend>
+      <legend class="sr">Trip</legend>
       <label><input type="radio" name="trip" value="one" checked><span>One way</span></label>
       <label><input type="radio" name="trip" value="back"><span>There and back</span></label>
     </fieldset>
 
     <fieldset class="long">
-      <legend>How long</legend>
-      <div class="amount"><output id="amount" for="slider">1 hour</output>
-        <div class="seg small" id="unit">
-          <label><input type="radio" name="unit" value="time" checked><span>Time</span></label>
-          <label><input type="radio" name="unit" value="km"><span>Distance</span></label>
-        </div>
-      </div>
+      <legend class="sr">How long</legend>
+      <div class="amount"><output id="amount" for="slider">1 hour</output><button type="button" class="quiet" id="unit"></button></div>
       <input id="slider" type="range" aria-label="How long">
-      <label class="pace">On <select id="bike"></select></label>
     </fieldset>
 
+    <details id="prefs">
+      <summary><span id="prefs-now"></span></summary>
+      <label class="row"><span>Bike</span><select id="bike"></select></label>
     <fieldset class="seg" id="traffic"><legend>Traffic</legend>
       <label><input type="radio" name="traffic" value="0"><span>Some is fine</span></label>
       <label><input type="radio" name="traffic" value="1"><span>Mostly quiet</span></label>
@@ -84,14 +82,12 @@
       <p class="hint">Paths, separated bike lanes and quiet streets are always used. Stairs never are.</p>
     </details>
 
+    </details>
+
     <div class="go"><button type="submit" class="main" id="find">Find rides</button></div>
   </form>
 
   <section id="results" hidden aria-live="polite">
-    <div class="bar">
-      <button type="button" id="change">Change ride</button>
-      <button type="button" id="more">Other ideas</button>
-    </div>
     <p id="message" hidden></p>
     <div id="cards" role="radiogroup" aria-label="Rides"></div>
     <div id="detail"></div>

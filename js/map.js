@@ -1,12 +1,12 @@
 import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
 
+// The map tells three things apart. The finer kinds (path or street, bike lane or none) are listed with the ride.
 export const LEVELS = [
-  { name: 'Away from cars', color: '#00705a' },
-  { name: 'Quiet street', color: '#58aee0' },
-  { name: 'Some traffic', color: '#f7bd1c' },
-  { name: 'Busy, painted lane', color: '#ee7433' },
-  { name: 'Busy, no lane', color: '#b3142a' },
+  { name: 'calm', color: '#12805f' },
+  { name: 'some traffic', color: '#f2b01e' },
+  { name: 'busy', color: '#d6452b' },
 ];
+export const levelOf = (look) => Math.max(0, Math.min(2, look - 1));
 const FONT = ['Figtree', 'sans-serif'];
 const text = (color, halo = '#fffffa') => ({ 'text-color': color, 'text-halo-color': halo, 'text-halo-width': 1.6 });
 const wide = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
@@ -17,7 +17,7 @@ function style(region) {
     layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, ...more } });
   const labels = (id, filter, size, color, more = {}) => ({ id, type: 'symbol', source: 'base', 'source-layer': 'labels', filter,
     layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': size, 'text-max-width': 7, 'symbol-sort-key': ['get', 'w'], ...more }, paint: text(color) });
-  const green = (k, color) => ({ id: `green-${k}`, type: 'fill', source: 'base', 'source-layer': 'green', filter: ['==', 'k', k], paint: { 'fill-color': color } });
+  const green = (k, color) => ({ id: `green-${k}`, type: 'fill', source: 'base', 'source-layer': 'green', filter: ['==', 'k', k], paint: { 'fill-color': color, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 1] } });
   return {
     version: 8,
     sources: {
@@ -33,20 +33,21 @@ function style(region) {
       roads('edge', ['>=', 'r', 2], '#d8d8cd', wide(11, 0.8, 14, 4.2, 18, 20)),
       roads('local', ['==', 'r', 2], '#fff', wide(12, 0.6, 14, 2.8, 18, 17)),
       roads('collector', ['==', 'r', 3], '#fff', wide(11, 1, 14, 4, 18, 20)),
-      roads('main', ['>=', 'r', 4], '#f5dfa8', wide(8, 0.7, 11, 1.8, 14, 5, 18, 24)),
+      roads('main', ['>=', 'r', 4], ['interpolate', ['linear'], ['zoom'], 11, '#fff', 14, '#f8e9c3'], wide(8, 0.6, 11, 1.6, 14, 5, 18, 24)),
       roads('paths', ['==', 'r', 0], '#74ab8c', wide(12, 0.8, 14, 1.5, 18, 4), { 'line-dasharray': [2, 1.6] }),
-      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#7d8f8a', 'line-width': 5, 'line-opacity': 0.55 } },
-      { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 10 } },
-      { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['match', ['get', 'level'], 0, LEVELS[0].color, 1, LEVELS[1].color, 2, LEVELS[2].color, 3, LEVELS[3].color, LEVELS[4].color], 'line-width': 6 } },
-      { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], paint: { 'line-color': '#fff', 'line-width': 2.4, 'line-dasharray': [1, 1.4] } },
-      { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
-        layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': 'arrow', 'icon-size': 0.5, 'icon-allow-overlap': true } },
       { id: 'street-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 14, filter: ['all', ['!=', 'n', ''], ['!=', 'r', 1]],
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text('#5c6b66') },
       labels('nature', ['==', 'w', 4], 12.5, '#3c7a4c', { 'text-padding': 12 }),
       labels('areas', ['in', 'w', 2, 3], 13.5, '#566b66', { 'text-padding': 8 }),
       labels('towns', ['<=', 'w', 1], 17, '#14302b'),
+      // The ride goes over the place names, whose outlines would otherwise break it up.
+      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8fa39c', 'line-width': 2.5 } },
+      { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } },
+      { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 'level'], 0, LEVELS[0].color, 1, LEVELS[1].color, LEVELS[2].color], 'line-width': 5 } },
+      { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.4] } },
+      { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
+        layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': 'arrow', 'icon-size': 0.5, 'icon-allow-overlap': true } },
     ],
   };
 }
@@ -74,7 +75,7 @@ export async function createMap(region, { onPick, onChoose }) {
   const [w, s, e, n] = region.bbox;
   const map = new maplibregl.Map({ container: 'map', style: style(region), center: region.center, zoom: 11.6, minZoom: 9, maxZoom: 18,
     maxBounds: [[w - 0.25, s - 0.2], [e + 0.25, n + 0.2]], dragRotate: false, pitchWithRotate: false, attributionControl: false });
-  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+  map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
   const pins = {};
   let popup;
@@ -105,11 +106,12 @@ export async function createMap(region, { onPick, onChoose }) {
     go: (at, zoom = 14) => map.easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom) }),
     async draw(rides, chosen, fit) {
       await loaded;
+      for (const id of ['nature', 'areas', 'towns']) map.setPaintProperty(id, 'text-opacity', rides.length ? 0.55 : 1);
       map.getSource('others').setData({ type: 'FeatureCollection',
         features: rides.map((r, index) => feature(r.points, { index })).filter((f) => f.properties.index !== chosen) });
       const ride = rides[chosen];
       map.getSource('ride').setData({ type: 'FeatureCollection', features: ride ? [
-        ...ride.pieces.map((p) => feature(p.points, { level: p.level })),
+        ...ride.pieces.map((p) => feature(p.points, { level: levelOf(p.level) })),
         ...ride.notes.filter((x) => ['gravel', 'rough', 'unknown'].includes(x.kind)).map((x) => feature(x.points, { loose: 1 })),
       ] : [] });
       if (fit && ride) this.fit(rides.flatMap((r) => r.points));
@@ -117,7 +119,7 @@ export async function createMap(region, { onPick, onChoose }) {
     fit(points, most = 16) {
       const box = new maplibregl.LngLatBounds(points[0], points[0]);
       points.forEach((p) => box.extend(p));
-      map.fitBounds(box, { padding: { top: 40, bottom: 48, left: 40, right: 40 }, maxZoom: most, duration: 500 });
+      map.fitBounds(box, { padding: { top: 64, bottom: 44, left: 40, right: 40 }, maxZoom: most, duration: 500 });
     },
   };
 }

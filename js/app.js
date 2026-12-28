@@ -1,5 +1,5 @@
 import '../vendor/pmtiles.js';
-import { createMap, LEVELS } from './map.js';
+import { createMap, LEVELS, levelOf } from './map.js';
 import { placeSearch } from './places.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
@@ -41,7 +41,7 @@ function save() {
 }
 
 function show() {
-  for (const name of ['traffic', 'hills', 'scenic', 'gravel', 'unit']) {
+  for (const name of ['traffic', 'hills', 'scenic', 'gravel']) {
     const input = form.querySelector(`input[name=${name}][value="${choices[name]}"]`);
     if (input) input.checked = true;
   }
@@ -52,6 +52,13 @@ function show() {
     choices.rough ? 'Rough trails too' : 'No rough trails',
     ['no gravel', 'a little gravel', 'gravel is fine'][choices.gravel],
   ].join(', ');
+  // One line that says how rides will be chosen; opening it shows the controls.
+  $('prefs-now').textContent = [
+    ['Some traffic is fine', 'Quiet roads', 'No busy roads'][choices.traffic],
+    ['any hills', 'gentle hills', 'flat'][choices.hills],
+    ['', 'nice views', 'the prettiest way'][choices.scenic],
+    BIKES[choices.bike].name.toLowerCase(),
+  ].filter(Boolean).join(', ');
   $('trip').hidden = !spots.end;
   slider();
 }
@@ -62,6 +69,7 @@ function slider() {
   const [low, high, step] = time ? [15, 360, 15] : [2, 80, 1];
   Object.assign(s, { min: spots.end ? low - step : low, max: high, step });
   s.value = direct ? s.min : time ? choices.minutes : choices.km;
+  $('unit').textContent = time ? 'Use distance' : 'Use time';
   $('amount').textContent = direct ? 'Just get there' : time ? duration(choices.minutes) : `${choices.km} km`;
   s.setAttribute('aria-valuetext', $('amount').textContent);
 }
@@ -74,6 +82,12 @@ $('slider').addEventListener('input', () => {
   save();
 });
 
+$('unit').addEventListener('click', () => {
+  choices.unit = choices.unit === 'time' ? 'km' : 'time';
+  slider();
+  save();
+});
+
 form.addEventListener('change', ({ target }) => {
   if (target.type === 'checkbox') {
     choices[target.name] = target.checked;
@@ -82,8 +96,7 @@ form.addEventListener('change', ({ target }) => {
       if (target.checked && choices.traffic === 2) choices.traffic = 1;
       if (!choices.lane && !choices.busy) choices.traffic = 2;
     }
-  } else if (target.name === 'unit') choices.unit = target.value;
-  else if (target.id === 'bike') choices.bike = target.value;
+  } else if (target.id === 'bike') choices.bike = target.value;
   else if (['traffic', 'hills', 'scenic', 'gravel'].includes(target.name)) {
     if (target.name === 'traffic' && choices.traffic === 2 && +target.value < 2) choices.lane = choices.busy = true;
     choices[target.name] = +target.value;
@@ -91,6 +104,8 @@ form.addEventListener('change', ({ target }) => {
   show();
   save();
 });
+
+$('prefs').addEventListener('toggle', () => { if ($('prefs').open) $('sheet').scrollTo({ top: $('prefs').offsetTop - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
 
 // ------------------------------------------------------------------ start and end
 
@@ -117,6 +132,7 @@ function locate() {
       const at = [coords.longitude, coords.latitude];
       if (!inside(at)) return done(`You’re outside ${region.name}, which is all the map covers so far. Type a start or tap the map.`);
       here = at;
+      $('start').placeholder = 'Where I am';
       map.pin('me', at);
       done('');
     }, () => done('Your location is off. Allow it in the browser, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
@@ -217,7 +233,8 @@ let rides = [], chosen = 0;
 
 async function run() {
   const button = $('find');
-  button.disabled = $('more').disabled = true;
+  button.disabled = true;
+  if ($('more')) $('more').disabled = true;
   button.textContent = 'Finding rides…';
   try {
     if (!spots.start) {
@@ -241,14 +258,16 @@ async function run() {
       answer.tooMuchGravel && 'More than a quarter of this is gravel. There was no way with less.',
     ].filter(Boolean).join(' '));
     form.hidden = true;
-    $('results').hidden = false;
+    $('results').hidden = $('change').hidden = false;
+    $('locate').hidden = true;
     $('sheet').scrollTop = 0;
     pick(0, true);
   } catch (error) {
     console.error(error);
     back('The road map didn’t load. Check your connection and reload the page.');
   } finally {
-    button.disabled = $('more').disabled = false;
+    button.disabled = false;
+    if ($('more')) $('more').disabled = false;
     button.textContent = 'Find rides';
   }
 }
@@ -260,7 +279,8 @@ function message(words) {
 
 function back(problem = '') {
   form.hidden = false;
-  $('results').hidden = true;
+  $('results').hidden = $('change').hidden = true;
+  $('locate').hidden = false;
   say(problem, true);
   if (problem) $('sheet').scrollTop = 0;
   rides = [];
@@ -271,17 +291,14 @@ for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { 
 
 form.addEventListener('submit', (event) => { event.preventDefault(); seed = 1; run(); });
 $('change').addEventListener('click', () => back());
-$('more').addEventListener('click', () => { seed++; run(); });
 
 // ------------------------------------------------------------------ showing rides
 
 function pick(i, fit = false) {
   chosen = i;
   $('cards').replaceChildren(...rides.map((r, k) => {
-    const card = el('button', { type: 'button', onclick: () => pick(k) },
-      el('b', { textContent: duration(r.seconds / 60) }),
-      el('span', { textContent: distance(r.metres) }), el('span', { textContent: `${Math.round(r.up)} m up` }),
-      r.labels.length ? el('em', { textContent: r.labels.slice(0, 2).join(', ').replace(/, (.)/, (_, c) => `, ${c.toLowerCase()}`) }) : null);
+    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: duration(r.seconds / 60) }),
+      el('span', { textContent: r.labels[0] || (k ? 'Another way' : 'Best fit') }));
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', k === i);
     return card;
@@ -298,30 +315,34 @@ $('cards').addEventListener('keydown', (event) => {
 });
 
 function detail(r) {
-  const quickest = Math.min(...rides.map((x) => x.seconds)), extra = Math.round((r.seconds - quickest) / 60);
-  const calm = share(r.by[0] + r.by[1], r.metres);
-  const mix = el('div', { className: 'mix' });
+  const looks = [r.by[0], r.by[1], r.by[2], r.busyLane, r.by[3] - r.busyLane], shown = [0, 0, 0];
+  looks.forEach((m, i) => { shown[levelOf(i)] += m; });
+  const mix = el('div', { className: 'mix' }), key = el('div', { className: 'key' });
   mix.setAttribute('aria-hidden', 'true');
-  const looks = [r.by[0], r.by[1], r.by[2], r.busyLane, r.by[3] - r.busyLane];
-  looks.forEach((m, i) => { if (m > 1) mix.append(el('div', { className: `lv${i}`, style: `flex:${m} 1 0;min-width:3px` })); });
-  const key = el('div', { className: 'key' });
-  LEVELS.forEach((level, i) => {
-    if (looks[i] > 1) key.append(el('div', {}, el('i', { className: `lv${i}` }), `${share(looks[i], r.metres)} ${level.name.toLowerCase()}`));
+  shown.forEach((m, i) => {
+    if (m <= 1) return;
+    mix.append(el('div', { className: `lv${i}`, style: `flex:${m} 1 0;min-width:3px` }));
+    key.append(el('span', {}, el('i', { className: `lv${i}` }), `${share(m, r.metres)} ${LEVELS[i].name}`));
   });
-  const notes = headsUp(r), counted = r.road ? Math.round((100 * r.counted) / r.road) : 100;
+  const loose = r.gravel + r.rough, notes = headsUp(r), counted = r.road ? Math.round((100 * r.counted) / r.road) : 100;
+  const fold = (title, ...inside) => el('details', { className: 'fold' }, el('summary', { textContent: title }), ...inside);
   $('detail').replaceChildren(...[
     el('h2', { textContent: r.title }),
-    el('p', { textContent: `${calm} on paths, protected lanes and quiet streets${extra >= 2 ? `. ${duration(extra)} longer than the quickest of these` : ''}.` }),
+    el('p', { className: 'fine', textContent: [distance(r.metres), `${Math.round(r.up)} m up`, loose >= 15 && `${distance(loose)} ${r.rough ? 'rough or gravel' : 'gravel'}`].filter(Boolean).join(', ') }),
     mix, key,
-    download(r),
-    el('p', { className: 'fine', textContent: 'Then in Files, hold the file, choose Open With and pick cycle.travel. It can swap a street or two, so check its line against this one.' }),
-    el('h3', { textContent: 'Hills' }), hill(r),
-    notes.length ? el('h3', { textContent: 'Heads up' }) : null,
-    ...notes,
-    el('h3', { textContent: 'How sure is this?' }),
-    el('p', { className: 'fine', textContent: `Traffic was counted on ${counted}% of the streets here, some of it years ago. The rest is estimated from the kind of road. `
-      + (r.unknownStreet > 50 ? `Nobody has recorded the surface of ${distance(r.unknownStreet)} of the streets. ` : '')
-      + `The time is an estimate for ${BIKES[choices.bike].name.toLowerCase().replace(/^/, 'a ').replace('a electric', 'an electric')}: ${BIKES[choices.bike].speed} km/h on the flat, slower uphill, no stops for snacks. Roadworks and closures aren’t here.` }),
+    el('div', { className: 'actions' }, download(r)), // the main thing to do with a ride goes here
+    el('div', { className: 'after' },
+      el('button', { type: 'button', className: 'quiet', id: 'how', textContent: 'How to open it', onclick: () => { $('how-to').hidden = !$('how-to').hidden; } }),
+      el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
+    el('p', { className: 'fine', id: 'how-to', hidden: true, textContent: 'In Files, hold the file, choose Open With and pick cycle.travel. It can swap a street or two, so check its line against this one.' }),
+    notes.length ? fold('Heads up', ...notes) : null,
+    fold('Hills', hill(r)),
+    fold('Roads and how sure this is',
+      el('p', { className: 'fine', textContent: `${['away from cars', 'on quiet streets', 'on streets with some traffic', 'on busy roads with a painted lane', 'on busy roads with no lane']
+        .map((name, i) => (looks[i] > 1 ? `${share(looks[i], r.metres)} ${name}` : '')).filter(Boolean).join(', ')}.` }),
+      el('p', { className: 'fine', textContent: `Traffic was counted on ${counted}% of the streets here, some of it years ago. The rest is estimated from the kind of road. `
+        + (r.unknownStreet > 50 ? `Nobody has recorded the surface of ${distance(r.unknownStreet)} of the streets. ` : '')
+        + `The time is an estimate for ${BIKES[choices.bike].name.toLowerCase().replace(/^/, 'a ').replace('a electric', 'an electric')}: ${BIKES[choices.bike].speed} km/h on the flat, slower uphill, no stops for snacks. Roadworks and closures aren’t here.` })),
   ].filter(Boolean));
 }
 
@@ -392,6 +413,9 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
   worker.postMessage({ load: { graph: absolute(region.graph), places: absolute(region.places) } });
   const [places, addresses] = await Promise.all([json(region.places), json(region.addresses).catch(() => [])]);
   search = placeSearch(places, addresses);
-  say(await locate());
+  // Without a location, the From box asks for a start. No need to say more until they look for a ride.
+  const problem = await locate();
   if (here) map.go(here, 13);
+  else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
+  if (problem.startsWith('You’re outside')) say(problem);
 })().catch((error) => { console.error(error); say('The map didn’t load. Check your connection and reload the page.'); });
