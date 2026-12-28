@@ -40,7 +40,12 @@ export function titleFor(ride, points, places, { start, end, loop }) {
     if (metres(at, start) < reach + 250 || (end && metres(at, end) < reach + 250)) continue;
     if (steps.some((p) => metres(p, at) < reach)) passed.push([name, (kind === 'Beach' ? 3 : 1) + Math.log10(size + 1)]);
   }
-  const names = [...new Set([...trails, ...passed.sort((a, b) => b[1] - a[1]).map(([n]) => n)])].slice(0, 2);
+  // Some trails are also mapped as parks with nearly the same name.
+  const root = (name) => plain(name).replace(/ (regional|multi-use|waterfront|trail|path|pathway|greenway|park)\b/g, '');
+  const names = [];
+  for (const name of [...trails, ...passed.sort((a, b) => b[1] - a[1]).map(([n]) => n)]) {
+    if (names.length < 2 && !names.some((n) => root(n) === root(name))) names.push(name);
+  }
   if (!names.length) return loop ? 'Neighbourhood loop' : 'By back streets';
   return `${loop ? 'Loop by' : 'By'} ${names.join(' and ')}`;
 }

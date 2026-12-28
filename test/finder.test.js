@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
-import { placeSearch } from '../js/places.js';
+import { placeSearch, titleFor } from '../js/places.js';
 import { toGpx } from '../js/gpx.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/victoria.graph.gz', import.meta.url)));
@@ -119,4 +119,10 @@ test('GPX is well formed and escaped', () => {
   const file = toGpx('A & <b>', [[-123.36, 48.41], [-123.35, 48.42]]);
   assert.match(file, /<trkpt lat="48.41000" lon="-123.36000"\/>/);
   assert.ok(!file.includes('<b>'));
+});
+
+test('a trail that is also mapped as a park is named once', () => {
+  const ride = { trails: new Map([['Galloping Goose Regional Trail', 5000]]) }, spot = [-123.45, 48.45];
+  const places = [['Galloping Goose Regional Trail', 'Park', ...spot, 40], ['Thetis Lake Park', 'Park', ...spot, 90]];
+  assert.equal(titleFor(ride, [spot], places, { start: PARK, loop: true }), 'Loop by Galloping Goose trail and Thetis Lake Park');
 });
