@@ -152,15 +152,23 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
          "elementary_school": "School", "tutoring_service": "Tutoring", "educational_service": "Learning centre", "recreational_trail_or_path": "Trail"}
 
 
+# Towns that are also first names.
+PLACE_WORDS = {"victoria", "sidney", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour"}
+
+
 def someone(name):
     """Whether a listing goes by a person's own name, which often means it is their home."""
     if re.search(r"\bdr\b|\b(ph\.?d|m\.?d|n\.?d|m\.?sc|r\.? ?psych|r\.?m\.?t|r\.?c\.?c|r\.?ac|psychologist|acupuncturist|pathologist)\b", name, re.I):
         return True
     words = re.findall(r"[a-z]+", name.lower().replace("'", "").replace("’", ""))
-    given = [w in GIVEN and w not in ("victoria", "sidney") for w in words]
+    given = [w in GIVEN and w not in PLACE_WORDS for w in words]
     if any(first and second not in TRADE for first, second in zip(given, words[1:])):
         return True
     return not TRADE & set(words) and (any(given) or any(len(w) == 1 for w in words))
+
+
+CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
+         "(Port )?Coquitlam|Port Moody|New Westminster|White Rock"
 
 
 def in_the_right_place(rows, pbf):
@@ -209,7 +217,8 @@ def from_overture(release, box):
         tree, sort = (p["taxonomy"] or {}).get("hierarchy") or [""], p["basic_category"] or ""
         kind = next((KINDS[k] for k in (sort, *reversed(tree)) if k in KINDS), KEEP.get(tree[0]))
         name = re.sub(r"\s+", " ", p["names"]["primary"] or "").strip()
-        name = re.sub(r"(, (Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay))?,? (BC|B\.C\.|British Columbia)(,? Canada)?$", "", name)
+        name = re.sub(r",? (BC|B\.C\.?|British Columbia)(,? Canada)?\.?$", "", name)
+        name = re.sub(rf", ({CITIES})$", "", name)
         if not kind or DROP & {sort, *tree} or len(name) > 60 \
                 or p["operating_status"] in ("permanently_closed", "temporarily_closed"):
             continue

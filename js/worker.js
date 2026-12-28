@@ -4,13 +4,20 @@ import { findRides, line, network } from './finder.js';
 import { directions, roadsAlong } from './turns.js';
 import { titleFor } from './places.js';
 
-let graph, places;
+let graph, places, latest;
 
 onmessage = async ({ data }) => {
   try {
     if (data.load) {
-      [graph, places] = await Promise.all([loadGraph(data.load.graph), fetch(data.load.places).then((r) => r.json())]);
-      postMessage({ ready: true });
+      // Someone may move to another region before this one has arrived. Only the last one asked for counts.
+      const { region } = data.load;
+      latest = region;
+      graph = places = null;
+      const loaded = await Promise.all([loadGraph(data.load.graph), fetch(data.load.places).then((r) => r.json())]).catch((error) => error);
+      if (latest !== region) return;
+      if (loaded instanceof Error) return postMessage({ failed: region, detail: String(loaded.stack) });
+      [graph, places] = loaded;
+      postMessage({ ready: region });
       return;
     }
     if (data.network) {
@@ -31,7 +38,7 @@ onmessage = async ({ data }) => {
       const { path, trails, notes, ...rest } = ride;
       return { ...rest, ...drawn, steps: directions(found.graph, path, drawn.points), roads: roadsAlong(found.graph, path), title, notes: notes.map(({ ids, ...note }) => note) };
     });
-    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromEnd: found.fromEnd });
+    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromStart: found.fromStart, fromEnd: found.fromEnd });
   } catch (error) {
     postMessage({ id: data.id, problem: 'broken', detail: String(error && error.stack) });
   }

@@ -30,15 +30,18 @@ const share = (part, whole) => {
 // ------------------------------------------------------------------ what the rider asked for
 
 // Choices are remembered on this phone. Places are not.
-const SAVED = 'quiet-ride-choices';
+const SAVED = 'quiet-ride-choices', LAST = 'quiet-ride-region';
 const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
-let here = null, region, map, ride, list, search, seed = 1, stretch = false;
+let here = null, regions = [], region, map, ride, list, search, seed = 1, stretch = false, moved = false; // moved: they chose the region themselves
 
 function read() {
   try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; }
+}
+function lastRegion() {
+  try { return localStorage.getItem(LAST); } catch { return null; }
 }
 function save() {
   try { localStorage.setItem(SAVED, JSON.stringify(choices)); } catch { /* private browsing */ }
@@ -124,20 +127,35 @@ new ResizeObserver(() => {
 
 // ------------------------------------------------------------------ start and end
 
-const inside = ([lon, lat]) => region && lon > region.bbox[0] && lon < region.bbox[2] && lat > region.bbox[1] && lat < region.bbox[3];
+const inside = ([lon, lat], { bbox } = region) => lon > bbox[0] && lon < bbox[2] && lat > bbox[1] && lat < bbox[3];
+const regionAt = (at) => regions.find((r) => inside(at, r));
 const say = (message, loud = false) => {
   $('where').textContent = message;
   $('where').classList.toggle('loud', loud);
 };
 
 function setSpot(which, spot) {
+  // The map has more than one region, with no roads kept between them, so a spot in another one starts a new plan there.
+  const other = which === 'start' ? 'end' : 'start', home = spot && regionAt(spot.at);
+  const lost = home && home !== region && spots[other];
+  if (home && home !== region) useRegion(home);
   spots[which] = spot;
   $(which).value = spot ? spot.name : '';
   form.querySelector(`.clear[data-for=${which}]`).hidden = !spot;
   map.pin(which, spot && spot.at);
   if (which === 'end') stretch = false;
-  if (spot) say('');
+  if (spot) say(lost ? `Rides stay within ${region.name}, so “${lost.name}” was cleared.` : '');
   show();
+}
+
+/** Plan in this region from now on. Its roads and places are downloaded the first time. */
+function useRegion(next) {
+  if (region === next) return;
+  region = next;
+  for (const which of ['start', 'end']) if (spots[which] && !inside(spots[which].at)) setSpot(which, null);
+  $('start').placeholder = here && inside(here) ? 'Where I am' : 'Type a start or tap the map';
+  try { localStorage.setItem(LAST, region.id); } catch { /* private browsing */ }
+  load();
 }
 
 function locate() {
@@ -145,16 +163,19 @@ function locate() {
     if (!navigator.geolocation) return done('This browser can’t share your location. Type a start or tap the map.');
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       const at = [coords.longitude, coords.latitude];
-      if (!inside(at)) return done(`You’re outside ${region.name}, which is all the map covers so far. Type a start or tap the map.`);
+      const home = regionAt(at);
+      if (!home) return done(`You’re outside the areas covered so far: ${regions.map((r) => r.name).join(' and ')}. Type a start or tap the map.`);
       here = at;
-      $('start').placeholder = 'Where I am';
       map.pin('me', at);
+      if (home !== region && !moved && !spots.start && !spots.end) useRegion(home);
+      if (inside(at)) $('start').placeholder = 'Where I am';
       done('');
     }, () => done('Your location is off. Allow it in the browser, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   });
 }
 
 $('locate').addEventListener('click', async () => {
+  moved = false;
   const problem = await locate();
   say(problem);
   if (here && !problem) map.go(here, 15);
@@ -187,6 +208,18 @@ function stopPicking() {
 }
 $('picking-stop').addEventListener('click', stopPicking);
 
+// Search another region, with what was typed so far.
+const suggesting = {};
+function lookIn(next, which, typed) {
+  moved = true;
+  useRegion(next);
+  map.go(next.center, 0);
+  if (!typed) return say(`Now planning in ${next.name}.`);
+  $(which).focus();
+  $(which).value = typed;
+  suggesting[which]();
+}
+
 for (const which of ['start', 'end']) {
   const input = $(which), list = $(`${which}-list`);
   let rows = [], active = -1, pressing = false;
@@ -213,6 +246,7 @@ for (const which of ['start', 'end']) {
     setSpot(which, row);
     map.go(row.at, 13);
   };
+  suggesting[which] = () => { if (document.activeElement === input) suggest(); };
   // Many places share a name, so say how far off each one is.
   const away = (o) => {
     const from = spots.start?.at || here;
@@ -224,8 +258,9 @@ for (const which of ['start', 'end']) {
     const typed = input.value.trim(), known = spots[which] && input.value === spots[which].name;
     const places = typed && !known && search ? search(typed, spots.start?.at || here) : [];
     rows = [...places,
-      !typed && which === 'start' && here ? { name: 'Where I am', act: () => setSpot('start', null) } : null,
-      { name: 'Choose on the map', act: () => pickOnMap(which) }].filter(Boolean);
+      !typed && which === 'start' && here && inside(here) ? { name: 'Where I am', act: () => setSpot('start', null) } : null,
+      { name: 'Choose on the map', act: () => pickOnMap(which) },
+      ...(which === 'start' || (typed && !places.length) ? regions : []).filter((r) => r !== region).map((r) => ({ name: `Look in ${r.name}`, act: () => lookIn(r, which, known ? '' : typed) }))].filter(Boolean);
     const none = typed.length > 2 && !known && !places.length;
     list.replaceChildren(...rows.map((o, i) => {
       const li = el('li', { id: `${which}-${i}`, role: 'option', className: o.act ? 'act' : '' }, el('span', { textContent: o.name }), o.kind ? el('small', { textContent: [o.kind, away(o)].filter(Boolean).join(', ') }) : null);
@@ -306,16 +341,40 @@ $('map').addEventListener('pointerdown', () => { if (document.body.classList.con
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 const waiting = new Map();
-let question = 0, ready;
-const loaded = new Promise((done, fail) => { ready = { done, fail }; });
+let question = 0, ready, loaded;
 worker.onmessage = ({ data }) => {
-  if (data.ready) return ready.done();
-  if (!waiting.has(data.id)) return ready.fail(new Error(data.detail));
+  if (data.ready || data.failed) {
+    if ((data.ready || data.failed) === region.id) data.ready ? ready.done() : ready.fail(new Error(data.detail));
+    return;
+  }
   waiting.get(data.id)(data);
   waiting.delete(data.id);
 };
+const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
+
+/** Download the region's roads for the worker, and its places for the search. */
+async function load() {
+  const wanted = region, absolute = (path) => new URL(path, document.baseURI).href;
+  ready?.done(); // anyone waiting for the last region waits for this one instead
+  loaded = new Promise((done, fail) => { ready = { done, fail }; });
+  loaded.catch(() => {}); // run() reports it
+  search = null;
+  worker.postMessage({ load: { region: wanted.id, graph: absolute(wanted.graph), places: absolute(wanted.places) } });
+  files = null; // the last region's colours
+  if (choices.colours) colourRoads(true);
+  try {
+    const [places, businesses, addresses] = await Promise.all([json(wanted.places), json(wanted.businesses).catch(() => []), json(wanted.addresses).catch(() => [])]);
+    if (region !== wanted) return;
+    search = placeSearch([...places, ...businesses], addresses);
+    for (const again of Object.values(suggesting)) again();
+  } catch (error) {
+    console.error(error);
+    if (region === wanted) say('The places to search didn’t load. Check your connection and reload the page.');
+  }
+}
+
 const send = async (message) => {
-  await loaded;
+  for (let now = null; now !== loaded;) await (now = loaded);
   return new Promise((done) => {
     waiting.set(++question, done);
     worker.postMessage({ ...message, id: question });
@@ -343,6 +402,7 @@ async function run() {
     if (!spots.start) {
       const problem = await locate();
       if (problem && !here) return back(problem);
+      if (!inside(here)) return back(`You’re not in ${region.name}. Type a start there or tap the map.`);
     }
     const start = spots.start?.at || here, end = spots.end?.at || null;
     const long = !end || stretch;
@@ -354,7 +414,7 @@ async function run() {
       return back(PROBLEMS[answer.problem]);
     }
     rides = answer.rides;
-    for (const r of rides) r.fromEnd = answer.fromEnd;
+    for (const r of rides) Object.assign(r, { fromStart: answer.fromStart, fromEnd: answer.fromEnd });
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
     message([
       answer.tooShort && `${asked()} isn’t enough. The most direct way ${form.elements.trip.value === 'back' ? 'there and back' : 'there'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
@@ -427,8 +487,8 @@ async function colourRoads(on) {
   $('colours-on').setAttribute('aria-pressed', on);
   $('colours-key').hidden = !on;
   if (on) {
-    files ||= send({ network: true });
-    const made = await files.catch(() => null);
+    const asked = files ||= send({ network: true }), made = await asked.catch(() => null);
+    if (asked !== files) return; // the region has changed since
     if (made?.streets && choices.colours) return map.network(made);
     files = null;
   }
@@ -507,6 +567,7 @@ function headsUp(r) {
   const gates = r.notes.filter((n) => n.kind === 'gate').length;
   const worst = r.notes.filter((n) => n.kind === 'steep').sort((a, b) => b.grade - a.grade)[0];
   return [
+    r.fromStart > 150 && `Starts about ${distance(r.fromStart)} away, at the closest street or path that fits your choices`,
     r.fromEnd > 150 && `Ends about ${distance(r.fromEnd)} from the pin, at the closest path you can ride`,
     r.rough && 'Part of this is rough trail, so check that bikes are allowed',
     gates && `${gates} narrow ${gates > 1 ? 'gates' : 'gate'}${choices.bike.includes('trailer') ? ', maybe tight with a trailer' : ''}`,
@@ -539,11 +600,11 @@ function download(r) {
 
 // ------------------------------------------------------------------ start up
 
-const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
-
 (async () => {
-  [region] = await json('data/regions.json'); // one region so far; with more, choose the one the phone is in
-  map = await createMap(region, {
+  regions = await json('data/regions.json');
+  // The last region used is the best guess until the phone says where it is.
+  region = regions.find((r) => r.id === lastRegion()) || regions[0];
+  map = await createMap(regions, region, {
     onPick: (which, at) => { if (form.hidden) back(); setSpot(which, { at, name: 'Spot on the map' }); },
     onChoose: (i) => pick(i),
   });
@@ -559,14 +620,10 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
     $('drop').onclick = () => { $('resume').hidden = true; unfinished.forget(); };
   }
   show();
-  const absolute = (path) => new URL(path, document.baseURI).href;
-  worker.postMessage({ load: { graph: absolute(region.graph), places: absolute(region.places) } });
-  const [places, businesses, addresses] = await Promise.all([json(region.places), json(region.businesses).catch(() => []), json(region.addresses).catch(() => [])]);
-  search = placeSearch([...places, ...businesses], addresses);
-  if (choices.colours) colourRoads(true);
+  load();
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
-  if (here && $('ride').hidden) map.go(here, 13);
+  if (here && inside(here) && !spots.start && $('ride').hidden) map.go(here, 13);
   else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
   if (problem.startsWith('You’re outside')) say(problem);
 })().catch((error) => { console.error(error); say('The map didn’t load. Check your connection and reload the page.'); });

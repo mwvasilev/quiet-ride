@@ -5,5 +5,11 @@
     "bbox": [-123.76, 48.3, -123.235, 48.72],
     "center": [-123.365, 48.435],
     "counts": "tools/sources/victoria-counts.json"
+  },
+  "vancouver": {
+    "name": "Metro Vancouver",
+    "utm": 32610,
+    "bbox": [-123.3, 49.0, -122.6, 49.42],
+    "center": [-123.115, 49.262]
   }
 }
