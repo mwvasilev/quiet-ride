@@ -403,8 +403,10 @@ function wander(g, prices, prefs, { from, to, stop, target, tries, seed }) {
         s = [from, stop, p.v, to];
         total = baseLength + (between(g, at(stop), at(p.v)) + between(g, at(p.v), at(to))) * stretch;
       } else if (from !== to) {
-        s = [from, p.v, to];
-        total = (between(g, at(from), at(p.v)) + between(g, at(p.v), at(to))) * stretch;
+        // Going by way of two places gives calmer long rides than one far-off corner does. Try some of each.
+        const q = i % 3 ? picks[Math.floor(rand() * picks.length)] : null;
+        s = q ? [from, p.v, q.v, to] : [from, p.v, to];
+        total = s.slice(1).reduce((sum, v, k) => sum + between(g, at(s[k]), at(v)), 0) * stretch;
       } else {
         const q = picks[Math.floor(rand() * picks.length)];
         const a = between(g, at(from), at(p.v)), b = between(g, at(p.v), at(q.v)), c = between(g, at(q.v), at(from));
@@ -422,9 +424,20 @@ function wander(g, prices, prefs, { from, to, stop, target, tries, seed }) {
     const straight = stops.slice(1).reduce((sum, v, k) => sum + between(g, at(stops[k]), at(v)), 0);
     const real = raw.reduce((sum, d) => sum + metres(g, d), 0);
     if (straight > 0) stretch = 0.7 * stretch + 0.3 * Math.min(2.5, Math.max(1.05, real / straight));
-    if (path.length) found.push(path);
+    if (path.length && !(from !== to && passesEnd(g, path, at(to)))) found.push(path);
   }
   return found;
+}
+
+/** Does a one-way ride go right by where it is meant to end, and then carry on for a good while? */
+function passesEnd(g, path, end) {
+  let left = 0;
+  for (let i = path.length - 1; i > 0; i--) {
+    const v = tail(g, path[i]);
+    left += metres(g, path[i]);
+    if (left > 2500 && between(g, [g.lon[v] / 1e5, g.lat[v] / 1e5], end) < 250) return true;
+  }
+  return false;
 }
 
 const less = (v) => Math.max(0, v - 1);
@@ -438,6 +451,9 @@ function variants(prefs) {
   ].map((change) => ({ ...prefs, ...change }));
 }
 
+// How far the nearest usable road or path may be, in metres. More at the end, since a lake or a big park is pinned in its middle.
+const START_REACH = 400, END_REACH = 1000;
+
 /**
  * Up to three rides.
  *
@@ -447,7 +463,8 @@ function variants(prefs) {
  * ask.prefs            see DEFAULTS
  * ask.bike             a key of BIKES
  *
- * Returns { rides, graph } or { problem }.
+ * Returns { rides, graph } or { problem }. fromEnd is how many metres from ask.end the ride gets. With tooShort, the time or distance asked for is less than any way there
+ * needs, and the rides are the most direct ones instead.
  */
 export function findRides(network, ask) {
   const prefs = { ...DEFAULTS, ...ask.prefs }, bike = BIKES[ask.bike] || BIKES.regular;
@@ -456,7 +473,8 @@ export function findRides(network, ask) {
   for (const point of points) {
     const spot = nearest(network, point, (e) => !isWalk(network, e * 2)
       && (allowed(network, e * 2, prefs) || allowed(network, e * 2 + 1, prefs)));
-    if (spot.distance > 400) return { problem: point === ask.start ? 'start-far' : 'end-far' };
+    const start = point === ask.start;
+    if (spot.distance > (start ? START_REACH : END_REACH)) return { problem: start ? 'start-far' : 'end-far' };
     spots.push(spot);
   }
   const { graph: g, nodes } = withStops(network, spots);
@@ -498,7 +516,7 @@ export function findRides(network, ask) {
       candidates = [];
       for (let round = 0; round < 2; round++) {
         const found = wander(g, prices, choice, { from, to, stop: ask.back && ask.end ? end : -1, target: goal,
-          tries: ask.tries || 26, seed: (ask.seed || 1) * 7919 + round });
+          tries: ask.tries || (from === to || ask.end && ask.back ? 26 : 40), seed: (ask.seed || 1) * 7919 + round });
         candidates.push(...found);
         const lengths = found.map(length).sort((p, q) => p - q);
         if (!lengths.length) break;
@@ -552,7 +570,7 @@ export function findRides(network, ask) {
       if (chosen.length < 3 && !chosen.includes(ride) && ride.score < chosen[0].score * 1.7 && chosen.every((c) => overlap(g, c, ride) < most)) chosen.push(ride);
     }
   }
-  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel };
+  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel, fromEnd: ask.end ? spots[1].distance : 0 };
 }
 
 /** A second or third ride has to be better at something. */

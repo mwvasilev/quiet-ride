@@ -54,29 +54,42 @@ function show() {
   slider();
 }
 
-// With somewhere to go, the ride is no longer than it needs to be until they ask. The far left of the slider goes back to that.
+// With somewhere to go, the ride is no longer than it needs to be until they set a time or a distance.
 function slider() {
   const s = $('slider'), time = choices.unit === 'time', direct = !!spots.end && !stretch;
   const [low, high, step] = time ? [15, 360, 15] : [2, 80, 2];
-  Object.assign(s, { min: spots.end ? low - step : low, max: high, step });
-  s.value = direct ? s.min : time ? choices.minutes : choices.km;
-  s.hidden = direct;
-  $('unit').textContent = direct ? 'Make it longer' : time ? 'Use km' : 'Use time';
-  $('amount').textContent = direct ? 'Just get there' : time ? duration(choices.minutes) : `${choices.km} km`;
-  s.setAttribute('aria-valuetext', $('amount').textContent);
+  Object.assign(s, { min: low, max: high, step });
+  s.value = time ? choices.minutes : choices.km;
+  s.hidden = $('amount').hidden = direct;
+  $('pace').hidden = !spots.end;
+  $('pace').value = direct ? 'direct' : choices.unit;
+  $('unit').hidden = !!spots.end;
+  $('unit').textContent = time ? 'Use km' : 'Use time';
+  $('amount').textContent = asked();
+  s.setAttribute('aria-valuetext', asked());
+  const back = form.elements.trip.value === 'back';
+  $('whole').textContent = !spots.end || direct ? '' : back ? `${asked()} in all, there and back` : `${asked()} one way, ending there`;
 }
 
+/** The time or distance the slider is set to. */
+const asked = () => (choices.unit === 'time' ? duration(choices.minutes) : `${choices.km} km`);
+
 $('slider').addEventListener('input', () => {
-  const s = $('slider');
-  stretch = !(spots.end && s.value === s.min);
-  if (stretch) choices[choices.unit === 'time' ? 'minutes' : 'km'] = +s.value;
+  choices[choices.unit === 'time' ? 'minutes' : 'km'] = +$('slider').value;
   slider();
   save();
 });
 
+$('pace').addEventListener('change', () => {
+  stretch = $('pace').value !== 'direct';
+  if (stretch) choices.unit = $('pace').value;
+  slider();
+  save();
+});
+$('trip').addEventListener('change', slider);
+
 $('unit').addEventListener('click', () => {
-  if (spots.end && !stretch) stretch = true;
-  else choices.unit = choices.unit === 'time' ? 'km' : 'time';
+  choices.unit = choices.unit === 'time' ? 'km' : 'time';
   slider();
   save();
 });
@@ -103,7 +116,7 @@ $('roads').addEventListener('click', () => roadTypes($('types').hidden));
 
 // The sheet is only as tall as what is in it, so the map gets the rest.
 new ResizeObserver(() => {
-  if (form.hidden) return;
+  if (!form.offsetHeight || document.body.classList.contains('typing')) return;
   const extra = $('resume').hidden ? 0 : $('resume').offsetHeight + 12;
   document.documentElement.style.setProperty('--plan', `${form.offsetHeight + extra}px`);
 }).observe(form);
@@ -147,7 +160,7 @@ $('locate').addEventListener('click', async () => {
 });
 
 for (const button of form.querySelectorAll('.clear')) {
-  button.addEventListener('click', () => { setSpot(button.dataset.for, null); $(button.dataset.for).focus(); });
+  button.addEventListener('click', () => setSpot(button.dataset.for, null));
 }
 
 // Tap once on the map to set the start or the end.
@@ -220,9 +233,20 @@ for (const which of ['start', 'end']) {
   for (const type of ['pointerup', 'pointercancel']) {
     window.addEventListener(type, () => { if (pressing) setTimeout(() => { pressing = false; if (document.activeElement !== input) settle(); }, 350); });
   }
+  // An iPhone works out how far to shift the page from where the box is when it gets the focus, so move the box up first.
+  let touched = null;
+  input.addEventListener('touchstart', (event) => { touched = event.touches[0]; }, { passive: true });
+  input.addEventListener('touchend', (event) => {
+    const up = event.changedTouches[0];
+    if (document.activeElement === input || !touched || Math.hypot(up.clientX - touched.clientX, up.clientY - touched.clientY) > 10) return;
+    event.preventDefault();
+    document.body.classList.add('typing');
+    input.focus({ preventScroll: true });
+  });
   input.addEventListener('focus', () => {
     document.body.classList.add('typing');
     $('sheet').scrollTop = 0;
+    steady();
     input.select();
     suggest();
   });
@@ -241,8 +265,8 @@ for (const which of ['start', 'end']) {
   });
   // Text that was never matched to a place would be ignored silently, so take the best match or put back what is really set.
   const settle = () => {
-    if (list.hidden) return;
     document.body.classList.remove('typing');
+    if (list.hidden) return;
     const changed = input.value !== (spots[which]?.name || '');
     close();
     if (changed && rows[active] && !rows[active].act) return choose(active);
@@ -254,17 +278,27 @@ for (const which of ['start', 'end']) {
   input.addEventListener('blur', () => { if (!pressing) settle(); });
 }
 
-// Some phones lay the keyboard over the page instead of shrinking it. Lift the sheet clear of it.
-window.visualViewport?.addEventListener('resize', () => {
-  const v = window.visualViewport, covered = v.scale > 1.01 ? 0 : Math.max(0, innerHeight - v.height - v.offsetTop);
-  document.documentElement.style.setProperty('--covered', `${covered > 80 ? Math.round(covered) : 0}px`);
-});
+// Undo any scrolling a phone does for its keyboard, and follow what is left of it.
+function steady() {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  document.body.scrollTop = 0;
+  const v = window.visualViewport;
+  if (!v || v.scale > 1.01) return; // zoomed in by hand
+  document.documentElement.style.setProperty('--pan', `${Math.round(v.offsetTop)}px`);
+  document.documentElement.style.setProperty('--seen', `${Math.round(v.height)}px`);
+}
+for (const type of ['resize', 'scroll']) {
+  window.visualViewport?.addEventListener(type, steady);
+  window.addEventListener(type, steady);
+}
+// A tap on the map puts the search away.
+$('map').addEventListener('pointerdown', () => { if (document.body.classList.contains('typing')) document.activeElement.blur(); }, true);
 
 // ------------------------------------------------------------------ finding
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 const waiting = new Map();
-let asked = 0, ready;
+let question = 0, ready;
 const loaded = new Promise((done, fail) => { ready = { done, fail }; });
 worker.onmessage = ({ data }) => {
   if (data.ready) return ready.done();
@@ -275,14 +309,14 @@ worker.onmessage = ({ data }) => {
 const find = async (ask) => {
   await loaded;
   return new Promise((done) => {
-    waiting.set(++asked, done);
-    worker.postMessage({ ask, id: asked });
+    waiting.set(++question, done);
+    worker.postMessage({ ask, id: question });
   });
 };
 
 const PROBLEMS = {
   'start-far': 'There’s no road or path you can use within 400 m of the start. Move the start, or allow more road types.',
-  'end-far': 'There’s no road or path you can use within 400 m of where you’re going. Pick somewhere close by, or allow more road types.',
+  'end-far': 'There’s no road or path you can use within 1 km of where you’re going. Pick somewhere close by, or allow more road types.',
   'no-quiet-way': 'There’s no way that keeps to those road types. “Mostly quiet” usually finds one: it takes a busy road only where there’s no good way around. Allowing a little gravel helps too.',
   'no-way': 'No ride found from here. Try another start, or allow more road types.',
   'same-place': 'That’s where you are already. Clear “To” for a loop.',
@@ -313,8 +347,9 @@ async function run() {
     rides = answer.rides;
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
     message([
-      answer.tooShort && 'It can’t be done in that. These are the best ways there.',
+      answer.tooShort && `${asked()} isn’t enough. The most direct way ${form.elements.trip.value === 'back' ? 'there and back' : 'there'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
       missed && `Nothing quite that long fits here. The closest is ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}.`,
+      answer.fromEnd > 150 && `This ends at the closest path you can ride, about ${distance(answer.fromEnd)} from the pin.`,
       answer.tooMuchGravel && 'More than a quarter of this is gravel. There was no way with less.',
     ].filter(Boolean).join(' '));
     form.hidden = true;

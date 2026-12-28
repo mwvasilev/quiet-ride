@@ -14,6 +14,8 @@ const g = net.decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.lengt
 const PARK = [-123.364, 48.4125], SQUARE = [-123.3653, 48.4284], UVIC = [-123.3117, 48.4634], SIDNEY = [-123.394, 48.65];
 const ask = (more, prefs) => findRides(g, { start: PARK, bike: 'electric-trailer', ...more, prefs });
 
+const THETIS = [-123.46978, 48.46968]; // the lake's pin, which is out on the water
+
 function check(answer, { loop = false } = {}) {
   assert.ok(answer.rides?.length, `no rides: ${answer.problem}`);
   for (const r of answer.rides) {
@@ -240,4 +242,22 @@ test('says when a rider is off the ride, going the wrong way, or joining it late
   assert.ok(now.on && now.along > track.total / 2);
   for (const fix of fixes([...late].reverse())) now = track.update(fix);
   assert.ok(now.backwards);
+});
+
+test('a set time makes a longer ride that still ends at the destination', () => {
+  const near = (r, graph) => { const v = net.headOf(graph, r.path.at(-1)); return net.between(graph, [graph.lon[v] / 1e5, graph.lat[v] / 1e5], THETIS); };
+  const direct = ask({ end: THETIS }), long = ask({ end: THETIS, minutes: 180 }), back = ask({ end: THETIS, minutes: 180, back: true });
+  assert.ok(check(direct)[0].seconds < 75 * 60, 'the direct way wanders');
+  assert.ok(direct.fromEnd > 400 && direct.fromEnd < 600);
+  for (const r of check(long)) {
+    assert.ok(Math.abs(r.seconds / 60 / 180 - 1) < 0.15, `${r.seconds / 60} min`);
+    assert.ok(near(r, long.graph) < 600);
+  }
+  for (const r of check(back, { loop: true })) assert.ok(Math.abs(r.seconds / 60 / 180 - 1) < 0.15, `${r.seconds / 60} min there and back`);
+});
+
+test('a time that is too short says so and gives the direct ways', () => {
+  const answer = ask({ end: THETIS, minutes: 30 });
+  assert.equal(answer.tooShort, true);
+  assert.ok(check(answer)[0].seconds > 30 * 60);
 });
