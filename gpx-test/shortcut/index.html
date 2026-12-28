@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>cycle.travel test</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;padding:32px 20px;font:17px/1.5 system-ui,sans-serif}
+h1{font-size:28px;line-height:1.15;margin:0 0 8px}
+h2{font-size:20px;margin:28px 0 4px}
+ol{margin:0;padding-left:24px}
+li{margin:8px 0}
+button{display:block;width:100%;min-height:52px;margin:16px 0;padding:12px;border:0;border-radius:12px;background:#0b57d0;color:#fff;font:600 17px/1.5 system-ui,sans-serif}
+button:disabled{opacity:.5}
+small{font-size:14px}
+</style></head><body>
+<h1>Send a ride to cycle.travel</h1>
+<p>A 48 km test loop from Beacon Hill Park, only for checking the handoff.</p>
+<h2>Set up once</h2>
+<ol>
+<li>In the <b>Shortcuts</b> app, tap <b>+</b> and name the new shortcut <b>Quiet ride</b>.</li>
+<li>Add <b>Get Clipboard</b>.</li>
+<li>Add <b>Set Name</b>, and type <b>ride.gpx</b> as the name.</li>
+<li>Add <b>Open File</b> (it may be called <b>Open In</b>), and choose <b>cycle.travel</b> as the app.</li>
+</ol>
+<h2>Then try it</h2>
+<button id="send" disabled>Send to cycle.travel</button>
+<p id="status" role="status">Loading the ride…</p>
+<p><small>This copies the ride to your clipboard, replacing what is there. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small></p>
+<script>
+const button = document.getElementById('send');
+const say = text => { document.getElementById('status').textContent = text; };
+
+// Loaded up front: the browser only allows copying straight after a tap.
+fetch('ride.gpx').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(gpx => {
+  button.disabled = false;
+  say('Ready.');
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(gpx);
+    } catch (e) {
+      return say('The ride could not be copied: ' + e.name + ' ' + e.message);
+    }
+    say('Ride copied. If Shortcuts did not open, run the Quiet ride shortcut yourself.');
+    location.href = 'shortcuts://run-shortcut?name=Quiet%20ride';
+  };
+}).catch(e => say('The ride did not load: ' + e.message));
+</script></body></html>
