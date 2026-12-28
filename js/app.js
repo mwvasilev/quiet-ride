@@ -410,7 +410,7 @@ async function run() {
       return back(PROBLEMS[answer.problem]);
     }
     rides = answer.rides;
-    for (const r of rides) r.fromEnd = answer.fromEnd;
+    for (const r of rides) Object.assign(r, { fromStart: answer.fromStart, fromEnd: answer.fromEnd });
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
     message([
       answer.tooShort && `${asked()} isn’t enough. The most direct way ${form.elements.trip.value === 'back' ? 'there and back' : 'there'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
@@ -543,6 +543,7 @@ function headsUp(r) {
   const gates = r.notes.filter((n) => n.kind === 'gate').length;
   const worst = r.notes.filter((n) => n.kind === 'steep').sort((a, b) => b.grade - a.grade)[0];
   return [
+    r.fromStart > 150 && `Starts about ${distance(r.fromStart)} away, at the closest street or path that fits your choices`,
     r.fromEnd > 150 && `Ends about ${distance(r.fromEnd)} from the pin, at the closest path you can ride`,
     r.rough && 'Part of this is rough trail, so check that bikes are allowed',
     gates && `${gates} narrow ${gates > 1 ? 'gates' : 'gate'}${choices.bike.includes('trailer') ? ', maybe tight with a trailer' : ''}`,

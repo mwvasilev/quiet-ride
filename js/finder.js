@@ -635,7 +635,7 @@ export function findRides(network, ask) {
       if (chosen.length < 3 && !chosen.includes(ride) && ride.score < chosen[0].score * 1.7 && chosen.every((c) => overlap(g, c, ride) < most)) chosen.push(ride);
     }
   }
-  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromEnd: ask.end ? spots[1].distance : 0 };
+  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromStart: spots[0].distance, fromEnd: ask.end ? spots[1].distance : 0 };
 }
 
 /** A second or third ride has to be better at something. */

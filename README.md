@@ -65,6 +65,7 @@ Trips show three ways where they exist: the nearby choices first, then the same 
 Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
 Gravel on a bike trail doesn't count toward the gravel limit, and the limit never moves a ride onto busy roads. "None" still means none.
 Both kinds of gravel are always listed in the results.
+A start or end cut off by busy roads moves to the closest street or path that connects, up to 400 m for the start and 1 km for the end.
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
 Ride times come from typical weights and power, not from measured rides: a relaxed 17 km/h on the flat for a regular bike,
 slower on gravel and uphill, with a little won back going down.

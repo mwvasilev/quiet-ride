@@ -33,7 +33,7 @@ onmessage = async ({ data }) => {
       const { path, trails, notes, ...rest } = ride;
       return { ...rest, ...drawn, steps: directions(found.graph, path, drawn.points), roads: roadsAlong(found.graph, path), title, notes: notes.map(({ ids, ...note }) => note) };
     });
-    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromEnd: found.fromEnd });
+    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromStart: found.fromStart, fromEnd: found.fromEnd });
   } catch (error) {
     postMessage({ id: data.id, problem: 'broken', detail: String(error && error.stack) });
   }

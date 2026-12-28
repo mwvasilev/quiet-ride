@@ -153,7 +153,7 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
 
 
 # Towns that are also first names.
-PLACE_WORDS = {"victoria", "sidney", "richmond", "langley", "delta", "surrey", "vancouver"}
+PLACE_WORDS = {"victoria", "sidney", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour"}
 
 
 def someone(name):
