@@ -1,6 +1,6 @@
 // The screen for riding: the map follows the rider, with the next turn on top.
-import { follow, say, swing } from './turns.js';
-import { watchPlace, speak, hush, stayAwake } from './phone.js';
+import { follow, facing, say, swing } from './turns.js';
+import { watchPlace, watchCompass, speak, hush, stayAwake } from './phone.js';
 
 const SAVED = 'quiet-ride-under-way', FORGET = 12 * 3600e3;
 const EARLY = 150, NOW = 40; // metres before a turn to announce it, and to say it again
@@ -14,19 +14,20 @@ const aloud = (step) => say({ ...step, street: step.street.split(' - ')[0] }); /
 /** An arrow that comes up from the bottom and leaves at an angle. */
 function arrow(turn) {
   if (Math.abs(turn) > 165) return '<path d="M16 21V9a4 4 0 0 0-8 0v8M4 13l4 4 4-4"/>';
-  const a = (turn * Math.PI) / 180, x = 12 + 9 * Math.sin(a), y = 12 - 9 * Math.cos(a);
+  const a = (turn * Math.PI) / 180, from = 12 - 5 * Math.sin(a); // leave room on the side it turns to
+  const x = from + 10 * Math.sin(a), y = 12 - 9 * Math.cos(a);
   const barb = (side) => `${(x - 5 * Math.sin(a + side)).toFixed(1)} ${(y + 5 * Math.cos(a + side)).toFixed(1)}`;
-  return `<path d="M12 21V12L${x.toFixed(1)} ${y.toFixed(1)}M${barb(0.7)}L${x.toFixed(1)} ${y.toFixed(1)}L${barb(-0.7)}"/>`;
+  return `<path d="M${from.toFixed(1)} 21V12L${x.toFixed(1)} ${y.toFixed(1)}M${barb(0.7)}L${x.toFixed(1)} ${y.toFixed(1)}L${barb(-0.7)}"/>`;
 }
 const pointer = (turn) => `<path transform="rotate(${Math.round(turn)} 12 12)" d="M12 21V3M6 9l6-6 6 6"/>`;
 const FLAG = '<path d="M6 21V4h11l-3 4 3 4H6"/>', DOTS = '<path d="M5 12h.01M12 12h.01M19 12h.01"/>';
 
 /**
  * map: from createMap. distance, duration: put metres and minutes in words.
- * voice.get, voice.set: whether to speak. onEnd: called when the rider stops.
+ * voice.get, voice.set: whether to speak. north.get, north.set: whether north is up, or else the way the rider is going. onEnd: called when the rider stops.
  */
-export function rideScreen({ map, distance, duration, voice, onEnd }) {
-  let ride = null, track, now, fix, stops = [], said, following, sure;
+export function rideScreen({ map, distance, duration, voice, north, onEnd }) {
+  let ride = null, track, now, fix, stops = [], said, following, sure, face, heading, compass;
 
   const show = (icon, big, small, tone = '') => {
     $('turn').className = tone;
@@ -51,14 +52,19 @@ export function rideScreen({ map, distance, duration, voice, onEnd }) {
     if (on) place();
   }
 
-  function place() {
-    if (!fix) return;
-    const moving = fix.speed > 1.2 && Number.isFinite(fix.heading);
-    // On the ride, face the way it goes. A phone's own heading wanders, and means nothing at a stop.
-    const heading = now.on && !now.backwards ? now.course : moving ? fix.heading : map.bearing();
-    map.rider(fix.at, heading, following);
+  /** Put the rider on the map, and the map around them unless they have moved it. Returns the direction at the top. */
+  function place(duration) {
+    if (!fix) return 0;
+    heading = face(fix, now, compass);
+    const up = north.get() ? 0 : heading ?? map.bearing();
+    map.rider(fix.at, heading, following ? up : null, { north: north.get(), duration });
     map.wayBack(now.on ? null : [fix.at, now.spot]);
-    return heading;
+    return following ? up : map.bearing();
+  }
+
+  function turned(degrees) {
+    compass = degrees;
+    if (fix && face(fix, now, compass) !== heading) place(250);
   }
 
   function update(next) {
@@ -67,7 +73,7 @@ export function rideScreen({ map, distance, duration, voice, onEnd }) {
     }
     fix = next;
     now = track.update(fix);
-    const facing = place();
+    const up = place();
     $('left').textContent = distance(now.left);
     $('left-time').textContent = duration(Math.max(1, (ride.seconds * now.left) / track.total / 60));
     if (now.done) {
@@ -81,7 +87,7 @@ export function rideScreen({ map, distance, duration, voice, onEnd }) {
       const { spot } = now, east = (spot[0] - fix.at[0]) * Math.cos((spot[1] * Math.PI) / 180);
       const way = (Math.atan2(east, spot[1] - fix.at[1]) * 180) / Math.PI;
       if (now.started) tell('off', 'You’re off the route.');
-      return show(pointer(swing(facing, way)), distance(now.distance), now.started ? 'Off the route. It’s this way' : 'To the start of the route', 'off');
+      return show(pointer(swing(up, way)), distance(now.distance), now.started ? 'Off the route. It’s this way' : 'To the start of the route', 'off');
     }
     said.delete('off');
     if (now.backwards) {
@@ -113,7 +119,8 @@ export function rideScreen({ map, distance, duration, voice, onEnd }) {
   function begin(chosen, along = 0) { // has to run from a tap, or an iPhone stays silent
     ride = chosen;
     track = follow(ride, along);
-    now = fix = null;
+    now = fix = heading = compass = null;
+    face = facing();
     said = new Set();
     sure = 0;
     document.body.classList.add('riding');
@@ -126,7 +133,7 @@ export function rideScreen({ map, distance, duration, voice, onEnd }) {
     map.draw([ride], 0);
     map.riding(() => centre(false));
     centre(true);
-    stops = [watchPlace(update, problem), stayAwake((awake) => { $('screen-off').hidden = awake; })];
+    stops = [watchPlace(update, problem), watchCompass(turned), stayAwake((awake) => { $('screen-off').hidden = awake; })];
     save();
   }
 
@@ -140,6 +147,16 @@ export function rideScreen({ map, distance, duration, voice, onEnd }) {
   }
 
   $('centre').addEventListener('click', () => centre(true));
+  const pointed = () => { $('up-what').textContent = north.get() ? 'North up' : 'Travel up'; };
+  $('up').addEventListener('click', () => {
+    north.set(!north.get());
+    pointed();
+    centre(true);
+  });
+  pointed();
+  map.onTurn((bearing) => { $('needle').setAttribute('transform', `rotate(${(-bearing).toFixed(1)} 12 12)`); });
+  // The map credit sits just above the bar, whatever its height.
+  new ResizeObserver(() => document.body.style.setProperty('--ride-bar', `${$('ride-bar').offsetHeight}px`)).observe($('ride-bar'));
   $('end-ride').addEventListener('click', () => {
     if (!ride || Date.now() - sure < 4000) return end();
     sure = Date.now(); // a bump on the handlebars shouldn't end a ride

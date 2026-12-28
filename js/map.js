@@ -111,6 +111,8 @@ export async function createMap(region, { onPick, onChoose }) {
     const h = map.getContainer().clientHeight, bar = document.getElementById('ride-bar').offsetTop;
     return Math.min(h * 0.18, bar - 50 - h / 2);
   };
+  // With north up the way ahead can be on any side, so keep them midway between the turn and the bar.
+  const midway = () => (document.getElementById('turn').offsetHeight + document.getElementById('ride-bar').offsetTop - map.getContainer().clientHeight) / 2;
   const loaded = new Promise((done) => map.once('load', () => { map.addImage('arrow', arrow()); done(); }));
 
   return {
@@ -141,22 +143,26 @@ export async function createMap(region, { onPick, onChoose }) {
       rider?.remove();
       rider = null;
       map.resize();
+      map.touchZoomRotate[moved ? 'enableRotation' : 'disableRotation'](); // twist with two fingers
       if (!moved) {
         map.jumpTo({ bearing: 0 });
         this.wayBack(null);
       }
     },
-    /** Show the rider. When following, keep them low on the screen with the way ahead above. */
-    rider(at, heading, following) {
+    /** Call a function with the map's direction whenever it turns. */
+    onTurn: (call) => map.on('rotate', () => call(map.getBearing())),
+    /** Show the rider, with an arrow if we know which way they face. up: the direction to put at the top, or null to leave the map be. */
+    rider(at, heading, up, { north = false, duration = 900 } = {}) {
       if (!moved) return;
       if (!rider) {
         const element = Object.assign(document.createElement('div'), { className: 'rider' });
         element.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z"/></svg>';
         rider = new maplibregl.Marker({ element, rotationAlignment: 'map' }).setLngLat(at).addTo(map);
-        if (following) map.easeTo({ center: at, zoom: RIDE_ZOOM, bearing: heading, offset: [0, low()], duration: 0 });
+        duration = 0;
       }
-      rider.setLngLat(at).setRotation(heading);
-      if (following) map.easeTo({ center: at, bearing: heading, zoom: RIDE_ZOOM, offset: [0, low()], duration: 900, easing: (t) => t });
+      rider.setLngLat(at).setRotation(heading ?? 0);
+      rider.getElement().classList.toggle('unsure', heading === null);
+      if (up !== null) map.easeTo({ center: at, bearing: up, zoom: RIDE_ZOOM, offset: [0, north ? midway() : low()], duration, easing: (t) => t });
     },
     /** A dotted line between two points, for getting back to the ride. */
     async wayBack(points) {
