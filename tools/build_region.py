@@ -2,7 +2,7 @@
 
 usage: python3 tools/build_region.py REGION EXTRACT.osm.pbf DEM.tif WORKDIR
 
-Writes data/REGION.graph.gz (roads for the route finder), data/REGION.places.json (search)
+Writes data/REGION.graph.gz (roads for the route finder)
 and WORKDIR/*.geojson (input for the map tiles, see tools/build_tiles.sh).
 The byte layout of the graph file is described in js/graph.js.
 """
@@ -25,6 +25,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.geometry import LineString, Point, box, mapping
 from shapely.ops import linemerge, polygonize, unary_union
+
+from build_places import place_kind
 
 REGION, PBF, DEM, WORK = sys.argv[1:5]
 CONF = json.load(open("tools/regions.json"))[REGION]
@@ -160,37 +162,6 @@ ways = []         # (tags, node ids, 'ride'|'walk')
 map_roads, coast, named = [], [], []
 areas = collections.defaultdict(list)
 places = []
-
-FOOD = {"cafe": "Café", "ice_cream": "Ice cream", "bakery": "Bakery", "pub": "Pub", "restaurant": "Restaurant",
-        "library": "Library", "marketplace": "Market", "ferry_terminal": "Ferry terminal", "school": "School",
-        "university": "University", "college": "College", "hospital": "Hospital", "cinema": "Cinema",
-        "community_centre": "Community centre", "drinking_water": None, "toilets": None}
-
-
-def place_kind(t):
-    if t.get("amenity") in FOOD:
-        return FOOD[t["amenity"]]
-    leisure, natural, tourism = t.get("leisure"), t.get("natural"), t.get("tourism")
-    if leisure in ("park", "nature_reserve", "garden"):
-        return "Park"
-    if leisure in ("playground", "marina", "sports_centre", "swimming_pool", "golf_course"):
-        return {"playground": "Playground", "marina": "Marina", "sports_centre": "Recreation centre",
-                "swimming_pool": "Pool", "golf_course": "Golf course"}[leisure]
-    if leisure == "ice_rink":
-        return "Ice rink"
-    if natural in ("beach", "peak", "bay", "cape"):
-        return {"beach": "Beach", "peak": "Hilltop", "bay": "Bay", "cape": "Point"}[natural]
-    if t.get("water") == "lake" or t.get("water") == "pond":
-        return "Lake"
-    if tourism in ("museum", "attraction", "viewpoint", "gallery", "zoo", "camp_site"):
-        return {"museum": "Museum", "attraction": "Attraction", "viewpoint": "Viewpoint", "gallery": "Gallery",
-                "zoo": "Zoo", "camp_site": "Campground"}[tourism]
-    if t.get("shop") in ("supermarket", "mall", "bakery", "farm", "bicycle"):
-        return {"supermarket": "Groceries", "mall": "Shopping centre", "bakery": "Bakery", "farm": "Farm stand",
-                "bicycle": "Bike shop"}[t["shop"]]
-    if t.get("place") in ("city", "town", "village", "suburb", "neighbourhood", "hamlet", "quarter", "locality"):
-        return "Neighbourhood" if t["place"] in ("suburb", "neighbourhood", "quarter", "locality") else "Town"
-    return None
 
 
 def add_place(t, lon, lat, size=0):
@@ -647,16 +618,6 @@ text += b" " * (-(len(text) + 4) % 4)
 blob = gzip.compress(len(text).to_bytes(4, "little") + text + body, 9, mtime=0)
 open(f"data/{REGION}.graph.gz", "wb").write(blob)
 print("graph file", len(blob) // 1024, "KB")
-
-# ---------------------------------------------------------------- places to search for
-
-RANK = ["Town", "Neighbourhood", "Beach", "Park", "Lake", "Attraction", "Museum", "Library"]
-found = {}
-for name, kind, lon, lat, _, size in sorted(places, key=lambda p: (RANK.index(p[1]) if p[1] in RANK else 99, -p[5])):
-    spot = (name, round(lon / 0.006), round(lat / 0.004))
-    found.setdefault(spot, [name, kind, round(lon, 5), round(lat, 5), size])  # size in hectares, 0 for a point
-json.dump(list(found.values()), open(f"data/{REGION}.places.json", "w"), ensure_ascii=False, separators=(",", ":"))
-print("places", len(found))
 
 # ---------------------------------------------------------------- input for the map tiles
 

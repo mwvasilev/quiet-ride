@@ -2,7 +2,7 @@
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
 where to (or nowhere, for a loop), how long, and how much you mind traffic, hills and dull scenery. It shows up to three
-rides with their trade-offs, and saves one as a GPX file to follow in another app.
+rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 Greater Victoria, BC, for now: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
@@ -10,7 +10,8 @@ Greater Victoria, BC, for now: [mwvasilev.github.io/quiet-ride](https://mwvasile
 
 ## Your location stays on your phone
 There is no server. The road map downloads once and the ride is worked out on the phone, and so is the address search.
-Your start is not saved, logged, sent or put in a link. The only place it goes is the GPX file you choose to download.
+Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
+the phone so that it survives the page reloading, and is deleted when you end it or arrive.
 
 ## Run it
 No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python3 -m http.server` can't serve the map file.)
@@ -21,6 +22,9 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/finder.js` | Chooses rides. The costs, defaults, bike speeds and gravel limit are at the top of their sections |
 | `js/graph.js` | Reads the road file |
 | `js/worker.js` | Runs the finder off the main thread |
+| `js/turns.js` | Works out the turns, and follows a rider along them |
+| `js/ride.js` | The riding screen |
+| `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) and still assumes its address list |
 
@@ -32,7 +36,9 @@ Each stretch of road is one of four kinds:
 | Away from cars | A path or trail, or a bike lane physically separated from traffic |
 | Quiet street | Up to 1,500 vehicles a day |
 | Some traffic | 1,500 to 4,000 |
-| Busy road | Over 4,000, shown apart when it has a painted bike lane |
+| Busy road | Over 4,000, listed apart when it has a painted bike lane |
+
+The map joins the first two as "calm", to keep it readable.
 
 Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
@@ -41,10 +47,15 @@ Loops are found by trying a few dozen shapes and keeping the calmest, not by pro
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
 Ride times come from typical weights and power, not from measured rides.
 
+## Riding
+Keep the page open: a web page gets no location once the phone is locked or you switch apps, so the screen stays on
+while you ride. If you leave the route it points the way back, but does not work out a new one.
+
 ## Rebuild the data, or add a region
 Add the region to `tools/regions.json`, then:
 
     pip install osmium shapely scipy rasterio pyproj numpy
+    python3 tools/build_places.py REGION extract.osm.pbf 2026-12-16.0   # search; the last part is an Overture Maps release, needs pyarrow
     python3 tools/fetch_dem.py REGION dem.tif
     python3 tools/build_region.py REGION extract.osm.pbf dem.tif work
     tools/build_tiles.sh REGION work        # needs tippecanoe 2.79
@@ -55,6 +66,7 @@ and list it in `data/regions.json`. `--calibrate` compares the traffic guess wit
 | What | Source |
 |---|---|
 | Roads, trails, lanes, surfaces, places, map | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, extract of 21 December 2026. `data/*.graph.gz`, `*.places.json` and `*.pmtiles` are derived from it and available under the same licence |
+| Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades and one-person practices are left out, since many are run from home |
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
 | Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich |

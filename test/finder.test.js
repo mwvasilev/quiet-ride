@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
 import { placeSearch, titleFor } from '../js/places.js';
+import { directions, follow, say, swing } from '../js/turns.js';
 import { toGpx } from '../js/gpx.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/victoria.graph.gz', import.meta.url)));
@@ -107,8 +108,24 @@ test('heights are believable', () => {
   assert.ok(at([-123.325, 48.457]) > 80); // Mount Tolmie
 });
 
+const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/victoria.${name}.json`, import.meta.url)));
+
+test('search forgives typing mistakes and finds everyday places', () => {
+  const find = placeSearch([...read('places'), ...read('businesses')], read('addresses'));
+  const first = (q) => find(q, PARK)[0]?.name || '';
+  assert.match(first('queen alexandira hospital'), /^Queen Alexandra Centre/);
+  assert.match(first('queen alex'), /^Queen Alexandra Centre/);
+  assert.match(first('royal jubille'), /^Royal Jubilee Hospital/);
+  assert.match(first('craigdaroch castle'), /^Craigdarroch Castle/);
+  assert.match(first('uvic'), /^University of Victoria/);
+  assert.match(first('17 mile'), /^17 Mile House/);
+  assert.match(first('arbutus road'), /^Arbutus Rd/);
+  assert.deepEqual(find('zzzzqq', PARK), []);
+  const red = find('red barn market', PARK).filter((p) => p.name === 'Red Barn Market');
+  assert.equal(new Set(red.map((p) => p.kind)).size, red.length, 'branches are told apart by street');
+});
+
 test('search finds places and addresses', () => {
-  const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/victoria.${name}.json`, import.meta.url)));
   const find = placeSearch(read('places'), read('addresses'));
   assert.match(find('willows be')[0].name, /Willows Beach/);
   assert.match(find('3 centennial')[0].name, /^3 Centennial Sq/);
@@ -125,4 +142,80 @@ test('a trail that is also mapped as a park is named once', () => {
   const ride = { trails: new Map([['Galloping Goose Regional Trail', 5000]]) }, spot = [-123.45, 48.45];
   const places = [['Galloping Goose Regional Trail', 'Park', ...spot, 40], ['Thetis Lake Park', 'Park', ...spot, 90]];
   assert.equal(titleFor(ride, [spot], places, { start: PARK, loop: true }), 'Loop by Galloping Goose trail and Thetis Lake Park');
+});
+
+// ------------------------------------------------------------------ riding
+
+function planned(more) {
+  const answer = ask(more), [r] = answer.rides, { points } = line(answer.graph, r.path);
+  return { points, steps: directions(answer.graph, r.path, points) };
+}
+const east = (points, metres) => points.map(([x, y]) => [x + metres / g.kx, y]);
+
+/** Rides along points at 5 m/s with a fix each second, and up to `noise` metres of GPS error. */
+function* fixes(points, noise = 0) {
+  let left = 0, wobble = 1;
+  for (let i = 1; i < points.length; i++) {
+    const [p, q] = [points[i - 1], points[i]], length = net.between(g, p, q);
+    const heading = (Math.atan2((q[0] - p[0]) * g.kx, (q[1] - p[1]) * g.ky) * 180) / Math.PI;
+    for (; left < length; left += 5) {
+      const t = left / length;
+      wobble = (wobble * 16807) % 2147483647;
+      const x = (wobble / 2147483647 - 0.5) * 2 * noise;
+      yield { at: [p[0] + t * (q[0] - p[0]) + x / g.kx, p[1] + t * (q[1] - p[1]) - x / g.ky], accuracy: 10, heading: (heading + 360) % 360, speed: 5 };
+    }
+    left -= length;
+  }
+}
+
+test('directions name the turns of a known ride', () => {
+  const { points, steps } = planned({ start: SQUARE, end: UVIC });
+  assert.ok(steps.length > 8 && steps.length < 40, `${steps.length} steps`);
+  steps.forEach((s, i) => assert.ok(s.index > (i ? steps[i - 1].index : 0) && s.index < points.length));
+  assert.ok(steps.filter((s) => s.street || s.path).length > steps.length * 0.8);
+  assert.equal(say({ turn: -90, street: 'Vancouver Street' }), 'Turn left onto Vancouver Street');
+  assert.equal(say({ turn: 20, street: '', path: true }), 'Keep right onto the path');
+  assert.equal(say({ turn: 180, street: 'Cook Street' }), 'Turn around');
+  assert.equal(swing(350, 10), 20);
+});
+
+test('following a loop reaches every turn in order, with a wandering GPS', () => {
+  const ride = planned({ km: 20 }), track = follow(ride), reached = [];
+  let along = 0, now;
+  for (const fix of fixes(ride.points, 8)) {
+    now = track.update(fix);
+    assert.ok(now.on && !now.backwards, `lost at ${now.along}`);
+    assert.ok(now.along > along - 40 && now.along < along + 60, `jumped from ${along} to ${now.along}`);
+    along = now.along;
+    if (now.next && reached.at(-1) !== now.next.index) reached.push(now.next.index);
+    if (now.done) break;
+  }
+  assert.ok(now.done && along > track.total - 25);
+  assert.ok(new Set(reached).size >= ride.steps.length * 0.95, `${new Set(reached).size} of ${ride.steps.length}`);
+});
+
+test('there and back: the way home is not mistaken for the way out', () => {
+  const out = planned({ start: SQUARE, end: UVIC }).points, ride = { points: [...out, ...out.slice(0, -1).reverse()], steps: [] };
+  const track = follow(ride);
+  let along = 0;
+  for (const fix of fixes(ride.points, 4)) {
+    const now = track.update(fix);
+    assert.ok(Math.abs(now.along - along) < 60, `jumped from ${along} to ${now.along}`);
+    along = now.along;
+  }
+  assert.ok(along > track.total - 25);
+});
+
+test('says when a rider is off the ride, going the wrong way, or joining it later on', () => {
+  const ride = planned({ start: SQUARE, end: UVIC }), track = follow(ride);
+  const early = ride.points.slice(0, 12), late = ride.points.slice(-60);
+  let now;
+  for (const fix of fixes(early)) now = track.update(fix);
+  assert.ok(now.on);
+  for (const fix of fixes(east(early, 3000))) now = track.update(fix);
+  assert.ok(!now.on && now.started && now.distance > 100);
+  for (const fix of fixes(late)) now = track.update(fix);
+  assert.ok(now.on && now.along > track.total / 2);
+  for (const fix of fixes([...late].reverse())) now = track.update(fix);
+  assert.ok(now.backwards);
 });
