@@ -36,7 +36,10 @@ Rides stay within one region, and ferries are not used.
 | Region | Covers | Traffic counts |
 |---|---|---|
 | Greater Victoria | Sooke to Oak Bay, up to Swartz Bay | Victoria and Saanich |
-| Metro Vancouver | West Vancouver and Tsawwassen to Langley City and Pitt Meadows. Not Bowen Island, Fort Langley, Aldergrove or most of Maple Ridge | None yet, so all traffic there is estimated from the kind of road |
+| Metro Vancouver | West Vancouver and Tsawwassen to Langley City and Pitt Meadows. Not Bowen Island, Fort Langley, Aldergrove or most of Maple Ridge | None: the City of Vancouver's open data has count locations but not the counts, so all traffic there is estimated from the kind of road |
+
+Inside the City of Vancouver, the bike lanes were checked against the city's own bikeways data (November 2026, used only as a check): 96% of its protected
+lanes by length are a path or separated lane here, 99% of its painted lanes have at least a painted lane, and 99% of its local street bikeways are quiet or better.
 
 ## How it decides
 Each stretch of road is one of four kinds:
