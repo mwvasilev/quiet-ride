@@ -26,7 +26,7 @@ onmessage = async ({ data }) => {
       const { path, trails, notes, ...rest } = ride;
       return { ...rest, ...drawn, steps: directions(found.graph, path, drawn.points), title, notes: notes.map(({ ids, ...note }) => note) };
     });
-    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel });
+    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromEnd: found.fromEnd });
   } catch (error) {
     postMessage({ id: data.id, problem: 'broken', detail: String(error && error.stack) });
   }
