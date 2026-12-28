@@ -314,13 +314,14 @@ worker.onmessage = ({ data }) => {
   waiting.get(data.id)(data);
   waiting.delete(data.id);
 };
-const find = async (ask) => {
+const send = async (message) => {
   await loaded;
   return new Promise((done) => {
     waiting.set(++question, done);
-    worker.postMessage({ ask, id: question });
+    worker.postMessage({ ...message, id: question });
   });
 };
+const find = (ask) => send({ ask });
 
 const PROBLEMS = {
   'start-far': 'There’s no road or path you can use within 400 m of the start. Move the start, or allow more road types.',
@@ -416,6 +417,24 @@ function showOnly(k) {
   for (const button of $('cards').querySelectorAll('.names span button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
 }
 for (const id of ['go', 'show-list']) $(id)?.addEventListener('click', () => showOnly(null)); // riding and the directions show every kind
+
+// Every road on the map in the colour of its kind. The phone already has them all, for finding rides.
+$('colours-key').append(...KINDS.map((kind) => el('li', {}, el('i', { style: `background:${kind.color}` }), kind.name)));
+let files = null;
+async function colourRoads(on) {
+  choices.colours = on;
+  save();
+  $('colours-on').setAttribute('aria-pressed', on);
+  $('colours-key').hidden = !on;
+  if (on) {
+    files ||= send({ network: true });
+    const made = await files.catch(() => null);
+    if (made?.streets && choices.colours) return map.network(made);
+    files = null;
+  }
+  map.network(null);
+}
+$('colours-on').addEventListener('click', () => colourRoads(!choices.colours));
 
 // One column for each ride, so that every line can be compared across them. Tapping a column chooses that ride,
 // and tapping a kind of road shows where it is.
@@ -544,6 +563,7 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
   worker.postMessage({ load: { graph: absolute(region.graph), places: absolute(region.places) } });
   const [places, businesses, addresses] = await Promise.all([json(region.places), json(region.businesses).catch(() => []), json(region.addresses).catch(() => [])]);
   search = placeSearch([...places, ...businesses], addresses);
+  if (choices.colours) colourRoads(true);
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
   if (here && $('ride').hidden) map.go(here, 13);

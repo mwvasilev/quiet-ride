@@ -18,6 +18,15 @@ button{cursor:pointer;touch-action:manipulation}
 #locate{position:absolute;right:12px;bottom:calc(var(--sheet) + 12px);width:44px;height:44px;border:0;border-radius:50%;background:var(--paper);
  box-shadow:0 1px 6px rgb(20 48 43/.3);display:grid;place-items:center;padding:0}
 #locate svg,#change svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#colours{position:absolute;right:12px;top:calc(32px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#colours-on{display:flex;align-items:center;gap:3px;height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);padding:0 14px 0 12px;font-weight:600;font-size:15px}
+#colours-on i{width:4px;height:16px;border-radius:2px;background:#12805f}
+#colours-on i+i{background:#7a52cc}
+#colours-on i+i+i{background:#f2b01e;margin-right:5px}
+#colours-on[aria-pressed=true]{background:var(--ink);color:#fff}
+#colours-key{margin:0;padding:7px 12px;list-style:none;border-radius:12px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);font-size:13px;line-height:19px;color:var(--ink)}
+#colours-key i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
+body:has(#results:not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #colours{display:none}
 #change{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);
  display:flex;align-items:center;gap:2px;padding:0 16px 0 8px;font-weight:600}
 .quiet{border:0;background:none;min-height:44px;padding:0 2px;color:var(--soft);font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
@@ -128,7 +137,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #resume .main{margin-top:8px}
 
 /* Riding: big and plain, to be read at a glance from a handlebar. */
-.riding :is(#sheet,#locate,#change,.pin.me){display:none!important}
+.riding :is(#sheet,#locate,#colours,#change,.pin.me){display:none!important}
 #turn{position:absolute;inset:0 0 auto 0;display:flex;align-items:center;gap:14px;background:var(--sign);color:#fff;
  padding:calc(12px + env(safe-area-inset-top)) 18px 14px;box-shadow:0 2px 14px rgb(20 48 43/.3)}
 #turn.off{background:#9c3a12}
