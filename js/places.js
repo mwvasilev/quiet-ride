@@ -48,10 +48,12 @@ export function placeSearch(places, addresses) {
   // The two lists overlap, and big places are listed more than once. The first one, with its size, is kept.
   const list = [], same = new Map();
   for (const p of places.map(entry)) {
-    const others = same.get(p.text) || [], reach = SPREAD.has(p.kind) ? 0.02 : 0.004;
+    const others = same.get(p.text) || [], reach = p.kind === 'Park' || (p.kind === 'Recreation' && / park$/.test(p.text)) ? 0.06 : SPREAD.has(p.kind) ? 0.02 : 0.004;
     const twin = others.find((o) => Math.hypot((o.at[0] - p.at[0]) * 0.66, o.at[1] - p.at[1]) < reach);
     if (twin) {
       if (twin.kind === 'Place') Object.assign(twin, { kind: p.kind, type: p.type });
+      // The map pins a big park in its middle, which can be kilometres from any road. The listing is pinned where people arrive.
+      if (twin.kind === 'Park' && twin.size > 20 && p.street && !twin.street) twin.at = p.at;
       twin.street ||= p.street;
       continue;
     }

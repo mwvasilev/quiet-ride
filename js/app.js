@@ -212,6 +212,13 @@ for (const which of ['start', 'end']) {
     setSpot(which, row);
     map.go(row.at, 13);
   };
+  // Many places share a name, so say how far off each one is.
+  const away = (o) => {
+    const from = spots.start?.at || here;
+    if (!from || which === 'start') return '';
+    const km = Math.hypot((o.at[0] - from[0]) * 111.32 * Math.cos((from[1] * Math.PI) / 180), (o.at[1] - from[1]) * 110.57);
+    return km < 1 ? '' : `${Math.round(km)} km`;
+  };
   const suggest = () => {
     const typed = input.value.trim(), known = spots[which] && input.value === spots[which].name;
     const places = typed && !known && search ? search(typed, spots.start?.at || here) : [];
@@ -220,7 +227,7 @@ for (const which of ['start', 'end']) {
       { name: 'Choose on the map', act: () => pickOnMap(which) }].filter(Boolean);
     const none = typed.length > 2 && !known && !places.length;
     list.replaceChildren(...rows.map((o, i) => {
-      const li = el('li', { id: `${which}-${i}`, role: 'option', className: o.act ? 'act' : '' }, el('span', { textContent: o.name }), o.kind ? el('small', { textContent: o.kind }) : null);
+      const li = el('li', { id: `${which}-${i}`, role: 'option', className: o.act ? 'act' : '' }, el('span', { textContent: o.name }), o.kind ? el('small', { textContent: [o.kind, away(o)].filter(Boolean).join(', ') }) : null);
       li.addEventListener('click', () => choose(i));
       return li;
     }), ...(none ? [el('li', { className: 'none', textContent: search ? 'Nothing by that name. Try a street address.' : 'Still loading places…' })] : []));
@@ -350,7 +357,7 @@ async function run() {
     message([
       answer.tooShort && `${asked()} isn’t enough. The most direct way ${form.elements.trip.value === 'back' ? 'there and back' : 'there'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
       missed && `Nothing quite that long fits here. The closest is ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}.`,
-      answer.tooMuchGravel && 'More than a quarter of this is gravel. There was no way with less.',
+      answer.tooMuchGravel && 'More than a quarter of this is loose gravel. The ways with less had more busy road, or there were none.',
     ].filter(Boolean).join(' '));
     form.hidden = true;
     roadTypes(false);
@@ -398,8 +405,9 @@ function pick(i, fit = false) {
   const rows = [
     ['Distance', (r) => distance(r.metres)],
     ['Climbing', (r) => `${Math.round(r.up)} m`],
-    ...kinds.map(({ name, color, k }) => [name, (r) => (r.kinds[k] >= 10 ? share(r.kinds[k], r.metres) : '–'), color]),
-    ['Gravel', (r) => (r.gravel >= 15 ? distance(r.gravel) : '–')],
+    ...kinds.map(({ name, color, k }) => [name, (r) => (r.kinds[k] >= 10 ? distance(r.kinds[k]) : '–'), color]),
+    ...[['Gravel trail', (r) => r.gravel - r.loose], ['Loose gravel', (r) => r.loose]].filter(([, m]) => rides.some((r) => m(r) >= 15))
+      .map(([name, m]) => [name, (r) => (m(r) >= 15 ? distance(m(r)) : '–')]),
     ...(rides.some((r) => r.rough) ? [['Rough trail', (r) => (r.rough ? distance(r.rough) : '–')]] : []),
   ];
   const names = el('div', { className: 'names' }, ...rows.map(([name, , color]) => el('span', {}, el('i', { style: color ? `background:${color}` : '' }), name)));
@@ -440,7 +448,7 @@ function detail(r) {
         crossings && `It crosses a busy road without lights ${crossings === 1 ? 'once' : `${crossings} times`}.`,
         r.walk >= 10 && `Walk the bike for ${distance(r.walk)}.`,
         r.unknownPath >= 60 && `Nobody has recorded the surface of ${distance(r.unknownPath)} of the paths, so some may be gravel.`,
-        `The time is an estimate, for ${bike.speed} km/h on the flat and slower uphill.`,
+        `The time is an estimate, for ${bike.speed} km/h on the flat, slower uphill and a little faster down.`,
       ].filter(Boolean).join(' ') })),
   ].filter(Boolean));
 }

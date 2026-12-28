@@ -50,8 +50,13 @@ and up to 50 m along a busy road between two side streets, which is much like cr
 
 Trips show three ways where they exist: the nearby choices first, then the same choice with the streets already used made dearer.
 Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
+Gravel on a bike trail doesn't count toward the gravel limit, and the limit never moves a ride onto busy roads. "None" still means none.
+Both kinds of gravel are always listed in the results.
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
-Ride times come from typical weights and power, not from measured rides.
+Ride times come from typical weights and power, not from measured rides: a relaxed 17 km/h on the flat for a regular bike,
+slower on gravel and uphill, with a little won back going down.
+Heights come from 4 m lidar squares, smoothed along each road or trail so that a bank beside it doesn't count as a hill.
+Main roads and old railways are smoothed over longer stretches, because they are built without short steep ramps.
 
 ## Riding
 Keep the page open: a web page gets no location once the phone is locked or you switch apps, so the screen stays on
