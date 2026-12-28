@@ -9,7 +9,7 @@ body{font:16px/1.4 Figtree,system-ui,sans-serif;color:var(--ink);background:#f1f
 [hidden]{display:none!important}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #f2b01e;outline-offset:2px}
 
 #map{position:absolute;inset:0 0 calc(var(--sheet) - 16px) 0}
@@ -84,11 +84,12 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #cards{display:flex;gap:4px;--line-height:24px}
 #cards>*{display:flex;flex-direction:column}
 #cards span{font-size:14px;line-height:var(--line-height);height:var(--line-height);white-space:nowrap}
-.names{flex:none;padding-top:62px;color:var(--soft)}
+.names{position:relative;flex:none;padding-top:62px;color:var(--soft)}
 .names i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.names button{display:block;height:22px;margin:1px 0 1px -7px;padding:0 7px 0 6px;border:1px solid var(--line);border-radius:11px;background:var(--fill);color:var(--ink);font-size:14px;line-height:20px}
-.names button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
-.names button:disabled{background:none;border-color:transparent;color:var(--soft)}
+.names .all{border:0;position:absolute;top:6px;left:0;height:44px;padding:0 14px;border-radius:12px;background:var(--sign);color:#fff;font-weight:600;font-size:15px}
+.names span button{display:block;height:22px;margin:1px 0 1px -7px;padding:0 7px 0 6px;border:1px solid var(--line);border-radius:11px;background:var(--fill);color:var(--ink);font-size:14px;line-height:20px}
+.names span button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.names span button:disabled{background:none;border-color:transparent;color:var(--soft)}
 #cards>button{flex:1 1 0;max-width:130px;align-items:stretch;text-align:right;border:2px solid transparent;border-radius:12px;padding:6px 5px 4px;background:var(--fill);color:var(--soft)}
 #cards>button[aria-checked=true]{background:var(--paper);border-color:var(--ink);color:var(--ink);font-weight:600}
 #cards b{font-size:17px;letter-spacing:-.02em;line-height:22px;color:var(--ink);white-space:nowrap}

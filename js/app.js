@@ -411,7 +411,9 @@ $('show-list').addEventListener('click', () => {
 function showOnly(k) {
   lit = k;
   map.showOnly(k);
-  for (const button of $('cards').querySelectorAll('.names button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
+  const all = $('cards').querySelector('.all');
+  if (all) all.hidden = k === null;
+  for (const button of $('cards').querySelectorAll('.names span button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
 }
 for (const id of ['go', 'show-list']) $(id)?.addEventListener('click', () => showOnly(null)); // riding and the directions show every kind
 
@@ -429,7 +431,7 @@ function pick(i, fit = false) {
       .map(([name, m]) => [name, (r) => (m(r) >= 15 ? distance(m(r)) : '–')]),
     ...(rides.some((r) => r.rough) ? [['Rough trail', (r) => (r.rough ? distance(r.rough) : '–')]] : []),
   ];
-  const names = el('div', { className: 'names' }, ...rows.map(([name, , color, k]) => {
+  const names = el('div', { className: 'names' }, el('button', { type: 'button', className: 'all', hidden: true, textContent: 'Show all', onclick: () => showOnly(null) }), ...rows.map(([name, , color, k]) => {
     const row = el('span', {}, ...(color ? [el('button', { type: 'button', disabled: rides[i].kinds[k] < 10, onclick: () => showOnly(lit === k ? null : k) }, el('i', { style: `background:${color}` }), name)] : [name]));
     if (!color) row.setAttribute('aria-hidden', 'true'); // each ride says these itself
     else {
@@ -441,7 +443,7 @@ function pick(i, fit = false) {
   $('cards').replaceChildren(names, ...rides.map((r, k) => {
     const time = duration(r.seconds / 60), label = r.labels[0] || (k ? 'Another' : 'Best fit');
     const mix = el('div', { className: 'mix' }, ...kinds.filter((x) => r.kinds[x.k] >= 10).map((x) => el('i', { style: `flex:${r.kinds[x.k]} 1 0;background:${x.color}` })));
-    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: r.seconds >= 3600 ? time.replace(' min', '') : time }),
+    const card = el('button', { type: 'button', onclick: () => { if (k === chosen) lit = null; pick(k); } }, el('b', { textContent: r.seconds >= 3600 ? time.replace(' min', '') : time }),
       el('em', { textContent: label }), mix, ...rows.map(([, value]) => el('span', { textContent: value(r) })));
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', k === i);
