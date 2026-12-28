@@ -1,12 +1,14 @@
 import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
 
-// The map tells three things apart. The finer kinds (path or street, bike lane or none) are listed with the ride.
-export const LEVELS = [
-  { name: 'calm', color: '#12805f' },
-  { name: 'some traffic', color: '#f2b01e' },
-  { name: 'busy', color: '#d6452b' },
+// The kinds of road, in the order that look() in js/finder.js numbers them. The results list uses the same colours.
+export const KINDS = [
+  { name: 'Path or trail', color: '#12805f' },
+  { name: 'Separated lane', color: '#12a5b5' },
+  { name: 'Painted lane', color: '#7a52cc' },
+  { name: 'Quiet street', color: '#86c440' },
+  { name: 'Some traffic', color: '#f2b01e' },
+  { name: 'Busy, no lane', color: '#d6452b' },
 ];
-export const levelOf = (look) => Math.max(0, Math.min(2, look - 1));
 const RIDE_ZOOM = 16.4; // about 400 m of road ahead on a phone
 const FONT = ['Figtree', 'sans-serif'];
 const text = (color, halo = '#fffffa') => ({ 'text-color': color, 'text-halo-color': halo, 'text-halo-width': 1.6 });
@@ -43,10 +45,10 @@ function style(region) {
       labels('areas', ['in', 'w', 2, 3], 13.5, '#566b66', { 'text-padding': 8 }),
       labels('towns', ['<=', 'w', 1], 17, '#14302b'),
       // The ride goes over the place names, whose outlines would otherwise break it up.
-      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#6f867e', 'line-width': 3 } },
-      { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } },
+      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8d9692', 'line-width': 2.5, 'line-opacity': 0.75 } },
+      { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 9 } },
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['match', ['get', 'level'], 0, LEVELS[0].color, 1, LEVELS[1].color, LEVELS[2].color], 'line-width': 5 } },
+        paint: { 'line-color': ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color], 'line-width': 5 } },
       { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.4] } },
       { id: 'back', type: 'line', source: 'back', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2272d6', 'line-width': 4, 'line-dasharray': [0.1, 2] } },
       { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
@@ -82,6 +84,12 @@ export async function createMap(region, { onPick, onChoose }) {
   map.touchZoomRotate.disableRotation();
   const pins = {};
   let popup, picked = null, moved = null, rider = null; // moved is set while riding
+  // The panel changes height just after a ride or a place is shown, and a map that changes size drops the move it was making.
+  // So make that move again, unless the map has been moved by hand since.
+  let aim = null;
+  map.on('resize', () => aim?.(0));
+  map.on('movestart', (event) => { if (event.originalEvent) aim = null; });
+  const show = (move) => { aim = null; map.resize(); move(500); aim = move; };
   map.on('movestart', (event) => { if (moved && event.originalEvent) moved(); });
   map.on('click', (event) => {
     if (picked) return picked([event.lngLat.lng, event.lngLat.lat]);
@@ -98,6 +106,11 @@ export async function createMap(region, { onPick, onChoose }) {
     popup?.remove();
     popup = new maplibregl.Popup({ closeButton: false, maxWidth: 'none' }).setLngLat(event.lngLat).setDOMContent(box).addTo(map);
   });
+  // How far below the middle to keep the rider: low on the screen, but clear of the bar along the bottom.
+  const low = () => {
+    const h = map.getContainer().clientHeight, bar = document.getElementById('ride-bar').offsetTop;
+    return Math.min(h * 0.18, bar - 50 - h / 2);
+  };
   const loaded = new Promise((done) => map.once('load', () => { map.addImage('arrow', arrow()); done(); }));
 
   return {
@@ -115,11 +128,15 @@ export async function createMap(region, { onPick, onChoose }) {
       popup?.remove();
       map.resize();
     },
-    go: (at, zoom = 14) => map.resize().easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom) }),
+    go(at, zoom = 14) {
+      const close = Math.max(map.getZoom(), zoom);
+      show((duration) => map.easeTo({ center: at, zoom: close, duration }));
+    },
     bearing: () => map.getBearing(),
     /** Start riding, with a function to call when the rider moves the map by hand, or stop with null. */
     riding(onMoved) {
       moved = onMoved;
+      aim = null;
       popup?.remove();
       rider?.remove();
       rider = null;
@@ -136,10 +153,10 @@ export async function createMap(region, { onPick, onChoose }) {
         const element = Object.assign(document.createElement('div'), { className: 'rider' });
         element.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z"/></svg>';
         rider = new maplibregl.Marker({ element, rotationAlignment: 'map' }).setLngLat(at).addTo(map);
-        if (following) map.jumpTo({ center: at, zoom: RIDE_ZOOM, bearing: heading });
+        if (following) map.easeTo({ center: at, zoom: RIDE_ZOOM, bearing: heading, offset: [0, low()], duration: 0 });
       }
       rider.setLngLat(at).setRotation(heading);
-      if (following) map.easeTo({ center: at, bearing: heading, zoom: RIDE_ZOOM, offset: [0, map.getContainer().clientHeight * 0.18], duration: 900, easing: (t) => t });
+      if (following) map.easeTo({ center: at, bearing: heading, zoom: RIDE_ZOOM, offset: [0, low()], duration: 900, easing: (t) => t });
     },
     /** A dotted line between two points, for getting back to the ride. */
     async wayBack(points) {
@@ -153,16 +170,15 @@ export async function createMap(region, { onPick, onChoose }) {
         features: rides.map((r, index) => feature(r.points, { index })).filter((f) => f.properties.index !== chosen) });
       const ride = rides[chosen];
       map.getSource('ride').setData({ type: 'FeatureCollection', features: ride ? [
-        ...ride.pieces.map((p) => feature(p.points, { level: levelOf(p.level) })),
+        ...ride.pieces.map((p) => feature(p.points, { level: p.level })),
         ...ride.notes.filter((x) => ['gravel', 'rough', 'unknown'].includes(x.kind)).map((x) => feature(x.points, { loose: 1 })),
       ] : [] });
       if (fit && ride) this.fit(rides.flatMap((r) => r.points));
     },
     fit(points, most = 16) {
-      map.resize(); // the sheet may just have changed height
       const box = new maplibregl.LngLatBounds(points[0], points[0]);
       points.forEach((p) => box.extend(p));
-      map.fitBounds(box, { padding: { top: 64, bottom: 44, left: 40, right: 40 }, maxZoom: most, duration: 500 });
+      show((duration) => map.fitBounds(box, { padding: { top: 64, bottom: 36, left: 28, right: 28 }, maxZoom: most, duration }));
     },
   };
 }

@@ -1,5 +1,5 @@
 import '../vendor/pmtiles.js';
-import { createMap, LEVELS, levelOf } from './map.js';
+import { createMap, KINDS } from './map.js';
 import { placeSearch } from './places.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
@@ -345,11 +345,11 @@ async function run() {
       return back(PROBLEMS[answer.problem]);
     }
     rides = answer.rides;
+    for (const r of rides) r.fromEnd = answer.fromEnd;
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
     message([
       answer.tooShort && `${asked()} isn’t enough. The most direct way ${form.elements.trip.value === 'back' ? 'there and back' : 'there'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
       missed && `Nothing quite that long fits here. The closest is ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}.`,
-      answer.fromEnd > 150 && `This ends at the closest path you can ride, about ${distance(answer.fromEnd)} from the pin.`,
       answer.tooMuchGravel && 'More than a quarter of this is gravel. There was no way with less.',
     ].filter(Boolean).join(' '));
     form.hidden = true;
@@ -387,17 +387,31 @@ for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { 
 
 form.addEventListener('submit', (event) => { event.preventDefault(); seed = 1; run(); });
 $('change').addEventListener('click', () => back());
+$('go').addEventListener('click', () => ride.start(rides[chosen]));
 
 // ------------------------------------------------------------------ showing rides
 
+// One column for each ride, so that every line can be compared across them. Tapping a column chooses that ride.
 function pick(i, fit = false) {
   chosen = i;
-  $('cards').replaceChildren(...rides.map((r, k) => {
-    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: duration(r.seconds / 60).replace(' min', r.seconds >= 3600 ? '' : ' min') }),
-      el('em', { textContent: r.labels[0] || (k ? 'Another way' : 'Best fit') }),
-      el('span', { textContent: distance(r.metres) }), el('span', { textContent: `${Math.round(r.up)} m up` }), el('span', { textContent: `${share(r.by[0] + r.by[1], r.metres)} calm` }), bar(r));
+  const kinds = KINDS.map((kind, k) => ({ ...kind, k })).filter(({ k }) => rides.some((r) => r.kinds[k] >= 10));
+  const rows = [
+    ['Distance', (r) => distance(r.metres)],
+    ['Climbing', (r) => `${Math.round(r.up)} m`],
+    ...kinds.map(({ name, color, k }) => [name, (r) => (r.kinds[k] >= 10 ? share(r.kinds[k], r.metres) : '–'), color]),
+    ['Gravel', (r) => (r.gravel >= 15 ? distance(r.gravel) : '–')],
+    ...(rides.some((r) => r.rough) ? [['Rough trail', (r) => (r.rough ? distance(r.rough) : '–')]] : []),
+  ];
+  const names = el('div', { className: 'names' }, ...rows.map(([name, , color]) => el('span', {}, el('i', { style: color ? `background:${color}` : '' }), name)));
+  names.setAttribute('aria-hidden', 'true'); // each ride says them itself
+  $('cards').replaceChildren(names, ...rides.map((r, k) => {
+    const time = duration(r.seconds / 60), label = r.labels[0] || (k ? 'Another' : 'Best fit');
+    const mix = el('div', { className: 'mix' }, ...kinds.filter((x) => r.kinds[x.k] >= 10).map((x) => el('i', { style: `flex:${r.kinds[x.k]} 1 0;background:${x.color}` })));
+    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: r.seconds >= 3600 ? time.replace(' min', '') : time }),
+      el('em', { textContent: label }), mix, ...rows.map(([, value]) => el('span', { textContent: value(r) })));
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', k === i);
+    card.setAttribute('aria-label', [time, label, ...rows.map(([name, value]) => `${name} ${value(r).replace('–', 'none')}`)].join(', '));
     return card;
   }));
   detail(rides[i]);
@@ -408,73 +422,41 @@ $('cards').addEventListener('keydown', (event) => {
   const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
   if (!move) return;
   pick((chosen + move + rides.length) % rides.length);
-  $('cards').children[chosen].focus();
+  $('cards').children[chosen + 1].focus(); // after the names
 });
 
-// How much of the ride is calm, has some traffic or is busy.
-function levels(r) {
-  const looks = [r.by[0], r.by[1], r.by[2], r.busyLane, r.by[3] - r.busyLane], shown = [0, 0, 0];
-  looks.forEach((m, i) => { shown[levelOf(i)] += m; });
-  return { looks, shown };
-}
-
-function bar(r) {
-  const mix = el('div', { className: 'mix' });
-  mix.setAttribute('aria-hidden', 'true');
-  levels(r).shown.forEach((m, i) => { if (m > 1) mix.append(el('div', { className: `lv${i}`, style: `flex:${m} 1 0;min-width:3px` })); });
-  return mix;
-}
-
 function detail(r) {
-  const { looks, shown } = levels(r), key = el('div', { className: 'key' });
-  shown.forEach((m, i) => { if (m > 1) key.append(el('span', {}, el('i', { className: `lv${i}` }), `${share(m, r.metres)} ${LEVELS[i].name}`)); });
-  const loose = r.gravel + r.rough, notes = headsUp(r), counted = r.road ? Math.round((100 * r.counted) / r.road) : 100;
-  const fold = (title, ...inside) => el('details', { className: 'fold' }, el('summary', { textContent: title }), ...inside);
+  const counted = r.road ? Math.round((100 * r.counted) / r.road) : 100, bike = BIKES[choices.bike];
+  const crossings = r.notes.filter((n) => n.kind === 'crossing').length;
   $('detail').replaceChildren(...[
+    ...headsUp(r).map((text) => el('p', { className: 'heed', textContent: text })),
     el('h2', { textContent: r.title }),
-    key,
-    loose >= 15 ? el('p', { className: 'fine', textContent: `${distance(loose)} of ${r.rough ? 'rough trail or gravel' : 'gravel'}` }) : null,
-    el('div', { className: 'actions' }, el('button', { type: 'button', className: 'main', id: 'go', textContent: 'Start ride', onclick: () => ride.start(r) })),
+    el('p', { className: 'fine', textContent: counted < 100 ? `Traffic is counted on ${counted}% of these streets and estimated on the rest.` : '' }),
     el('div', { className: 'after' }, download(r),
       spots.end && !stretch ? null : el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
-    notes.length ? fold('Heads up', ...notes) : null,
-    fold('Hills', hill(r)),
-    fold('Roads and how sure this is',
-      el('p', { className: 'fine', textContent: `${['away from cars', 'on quiet streets', 'on streets with some traffic', 'on busy roads with a painted lane', 'on busy roads with no lane']
-        .map((name, i) => (looks[i] > 1 ? `${share(looks[i], r.metres)} ${name}` : '')).filter(Boolean).join(', ')}.` }),
-      el('p', { className: 'fine', textContent: `Traffic was counted on ${counted}% of the streets here, some of it years ago. The rest is estimated from the kind of road. `
-        + (r.unknownStreet > 50 ? `Nobody has recorded the surface of ${distance(r.unknownStreet)} of the streets. ` : '')
-        + `The time is an estimate for ${BIKES[choices.bike].name.toLowerCase().replace(/^/, 'a ').replace('a electric', 'an electric')}: ${BIKES[choices.bike].speed} km/h on the flat, slower uphill, no stops for snacks. Roadworks and closures aren’t here.` })),
+    el('details', { className: 'fold' }, el('summary', { textContent: 'Hills and fine print' }), hill(r),
+      el('p', { className: 'fine', textContent: [
+        r.busyLane >= 30 && `${distance(r.busyLane)} of the painted lane is beside heavy traffic.`,
+        crossings && `It crosses a busy road without lights ${crossings === 1 ? 'once' : `${crossings} times`}.`,
+        r.walk >= 10 && `Walk the bike for ${distance(r.walk)}.`,
+        r.unknownPath >= 60 && `Nobody has recorded the surface of ${distance(r.unknownPath)} of the paths, so some may be gravel.`,
+        `The time is an estimate, for ${bike.speed} km/h on the flat and slower uphill.`,
+      ].filter(Boolean).join(' ') })),
   ].filter(Boolean));
 }
 
-// One line for each kind of thing to know about, which opens to show where. Worst first.
+// Only what could change your mind about a ride.
+const STEEP = 10; // percent
 function headsUp(r) {
-  const kinds = [
-    ['rough', 'Rough trail', () => 'Dirt or single track. Check that bikes are allowed'],
-    ['busy', 'Busy road, no bike lane', traffic],
-    ['lane', 'Busy road, painted bike lane', traffic],
-    ['crossing', 'Crossing with no lights', (n) => (n.marked ? 'Marked crossing' : 'No marked crossing on the map')],
-    ['steep', 'Steep climb', (n) => `Up to ${Math.round(n.grade)}%`],
-    ['gravel', 'Gravel', () => ''],
-    ['gate', 'Narrow gate', () => 'May be tight with a trailer'],
-    ['walk', 'Walk the bike', () => 'A footpath link'],
-    ['unknown', 'Path with no surface recorded', () => 'It may be gravel'],
-  ];
-  return kinds.map(([kind, title, more]) => {
-    const list = r.notes.filter((n) => (n.kind === 'busy' && n.lane ? 'lane' : n.kind) === kind).sort((a, b) => b.metres - a.metres);
-    if (!list.length) return null;
-    const metres = list.reduce((sum, n) => sum + n.metres, 0), places = `${list.length} ${list.length > 1 ? 'places' : 'place'}`;
-    const worst = kind === 'steep' ? `, up to ${Math.round(Math.max(...list.map((n) => n.grade)))}%` : '';
-    return el('details', { className: 'note' },
-      el('summary', {}, el('i', { className: `dot k-${kind}` }), el('span', {}, title), el('span', { textContent: metres ? distance(metres) + worst : places })),
-      el('ul', {}, ...list.map((n) => el('li', {}, el('button', { type: 'button', onclick: () => map.fit(n.points || [n.at], 16) },
-        el('span', {}, n.street || (kind === 'crossing' ? 'Busy road' : 'Unnamed stretch'), el('small', { textContent: more(n) })),
-        el('span', { textContent: n.metres ? distance(n.metres) : '' }))))));
-  }).filter(Boolean);
+  const gates = r.notes.filter((n) => n.kind === 'gate').length;
+  const worst = r.notes.filter((n) => n.kind === 'steep').sort((a, b) => b.grade - a.grade)[0];
+  return [
+    r.fromEnd > 150 && `Ends about ${distance(r.fromEnd)} from the pin, at the closest path you can ride`,
+    r.rough && 'Part of this is rough trail, so check that bikes are allowed',
+    gates && `${gates} narrow ${gates > 1 ? 'gates' : 'gate'}${choices.bike.includes('trailer') ? ', maybe tight with a trailer' : ''}`,
+    worst?.grade >= STEEP && `Steepest climb is ${Math.round(worst.grade)}%${worst.street ? `, on ${worst.street}` : ''}`,
+  ].filter(Boolean);
 }
-
-const traffic = (n) => (n.vehicles ? `About ${(Math.round(n.vehicles / 100) * 100).toLocaleString('en-CA')} vehicles a day, counted ${n.year}` : 'Traffic estimated from the kind of road');
 
 function hill(r) {
   const w = 360, h = 54, heights = r.profile.map(([, y]) => y), low = Math.min(...heights), high = Math.max(low + 30, ...heights);

@@ -26,6 +26,7 @@ function check(answer, { loop = false } = {}) {
     const drawn = points.slice(1).reduce((sum, p, i) => sum + net.between(g, p, points[i]), 0);
     assert.ok(Math.abs(drawn / r.metres - 1) < 0.02, `drawn ${drawn} but measured ${r.metres}`);
     assert.ok(Math.abs(r.by.reduce((a, b) => a + b) - r.metres) < 1);
+    assert.ok(Math.abs(r.kinds.reduce((a, b) => a + b) - r.metres) < 1, 'the mix of road types does not add up to the ride');
     assert.equal(r.rough, 0, 'rough trail without asking');
   }
   return answer.rides;
