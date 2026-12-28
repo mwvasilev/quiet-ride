@@ -49,6 +49,10 @@ function style(region) {
       { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 9 } },
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color], 'line-width': 5 } },
+      // Drawn only while one kind of road is picked out: the rest of the ride fades, and short stretches stay easy to spot.
+      { id: 'ride-lit-edge', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 13 } },
+      { id: 'ride-lit', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color], 'line-width': 8 } },
       { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.4] } },
       { id: 'back', type: 'line', source: 'back', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2272d6', 'line-width': 4, 'line-dasharray': [0.1, 2] } },
       { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
@@ -163,6 +167,17 @@ export async function createMap(region, { onPick, onChoose }) {
       rider.setLngLat(at).setRotation(heading ?? 0);
       rider.getElement().classList.toggle('unsure', heading === null);
       if (up !== null) map.easeTo({ center: at, bearing: up, zoom: RIDE_ZOOM, offset: [0, north ? midway() : low()], duration, easing: (t) => t });
+    },
+    /** Pick out one kind of road along the chosen ride, by its number in KINDS, or null for none. */
+    async showOnly(kind) {
+      await loaded;
+      const on = kind !== null;
+      for (const id of ['ride-lit-edge', 'ride-lit']) map.setFilter(id, ['==', 'level', on ? kind : -1]);
+      map.setPaintProperty('ride-edge', 'line-opacity', on ? 0 : 1);
+      map.setPaintProperty('ride', 'line-color', on ? '#5f6f6a' : ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color]);
+      map.setPaintProperty('ride', 'line-width', on ? 3 : 5);
+      map.setPaintProperty('others', 'line-opacity', on ? 0 : 0.75);
+      map.setLayoutProperty('loose', 'visibility', on ? 'none' : 'visible');
     },
     /** A dotted line between two points, for getting back to the ride. */
     async wayBack(points) {

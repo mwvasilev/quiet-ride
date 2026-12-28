@@ -330,7 +330,7 @@ const PROBLEMS = {
   broken: 'Something went wrong finding a ride. Reload the page and try again.',
 };
 
-let rides = [], chosen = 0;
+let rides = [], chosen = 0, lit = null; // lit: the kind of road picked out on the map, or null
 
 async function run() {
   const button = $('find');
@@ -387,6 +387,7 @@ function back(problem = '') {
   say(problem, true);
   if (problem) $('sheet').scrollTop = 0;
   rides = [];
+  showOnly(null);
   map.draw([], 0);
 }
 
@@ -398,20 +399,37 @@ $('go').addEventListener('click', () => ride.start(rides[chosen]));
 
 // ------------------------------------------------------------------ showing rides
 
-// One column for each ride, so that every line can be compared across them. Tapping a column chooses that ride.
+// Pick out one kind of road on the map, or go back to showing them all.
+function showOnly(k) {
+  lit = k;
+  map.showOnly(k);
+  for (const button of $('cards').querySelectorAll('.names button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
+}
+for (const id of ['go', 'show-list']) $(id)?.addEventListener('click', () => showOnly(null)); // riding and the directions show every kind
+
+// One column for each ride, so that every line can be compared across them. Tapping a column chooses that ride,
+// and tapping a kind of road shows where it is.
 function pick(i, fit = false) {
   chosen = i;
+  if (lit !== null && rides[i].kinds[lit] < 10) lit = null;
   const kinds = KINDS.map((kind, k) => ({ ...kind, k })).filter(({ k }) => rides.some((r) => r.kinds[k] >= 10));
   const rows = [
     ['Distance', (r) => distance(r.metres)],
     ['Climbing', (r) => `${Math.round(r.up)} m`],
-    ...kinds.map(({ name, color, k }) => [name, (r) => (r.kinds[k] >= 10 ? distance(r.kinds[k]) : '–'), color]),
+    ...kinds.map(({ name, color, k }) => [name, (r) => (r.kinds[k] >= 10 ? distance(r.kinds[k]) : '–'), color, k]),
     ...[['Gravel trail', (r) => r.gravel - r.loose], ['Loose gravel', (r) => r.loose]].filter(([, m]) => rides.some((r) => m(r) >= 15))
       .map(([name, m]) => [name, (r) => (m(r) >= 15 ? distance(m(r)) : '–')]),
     ...(rides.some((r) => r.rough) ? [['Rough trail', (r) => (r.rough ? distance(r.rough) : '–')]] : []),
   ];
-  const names = el('div', { className: 'names' }, ...rows.map(([name, , color]) => el('span', {}, el('i', { style: color ? `background:${color}` : '' }), name)));
-  names.setAttribute('aria-hidden', 'true'); // each ride says them itself
+  const names = el('div', { className: 'names' }, ...rows.map(([name, , color, k]) => {
+    const row = el('span', {}, ...(color ? [el('button', { type: 'button', disabled: rides[i].kinds[k] < 10, onclick: () => showOnly(lit === k ? null : k) }, el('i', { style: `background:${color}` }), name)] : [name]));
+    if (!color) row.setAttribute('aria-hidden', 'true'); // each ride says these itself
+    else {
+      row.firstChild.dataset.kind = k;
+      row.firstChild.setAttribute('aria-label', `Show on the map: ${name}`);
+    }
+    return row;
+  }));
   $('cards').replaceChildren(names, ...rides.map((r, k) => {
     const time = duration(r.seconds / 60), label = r.labels[0] || (k ? 'Another' : 'Best fit');
     const mix = el('div', { className: 'mix' }, ...kinds.filter((x) => r.kinds[x.k] >= 10).map((x) => el('i', { style: `flex:${r.kinds[x.k]} 1 0;background:${x.color}` })));
@@ -424,6 +442,7 @@ function pick(i, fit = false) {
   }));
   detail(rides[i]);
   map.draw(rides, i, fit);
+  showOnly(lit);
 }
 
 $('cards').addEventListener('keydown', (event) => {
