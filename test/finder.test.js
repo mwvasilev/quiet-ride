@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
-import { findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
+import { network, findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
 import { placeSearch, titleFor } from '../js/places.js';
 import { directions, facing, follow, say, swing, roadsAlong, roadNear, measure } from '../js/turns.js';
 import { legs } from '../js/directions.js';
@@ -137,6 +137,14 @@ test('stops split a road without changing it, even two on one road', () => {
   assert.notEqual(nodes[0], nodes[1]);
   const { best } = search(graph, price(graph, { ...DEFAULTS, gravel: 2, rough: true }), nodes[1], nodes[0]);
   assert.ok(best[nodes[0]] < Infinity);
+});
+
+test('the map of road types has every kind, once each', () => {
+  const { streets, rest } = network(g);
+  assert.deepEqual(streets.map((f) => f.properties.level), [3]);
+  assert.deepEqual(rest.map((f) => f.properties.level), [0, 1, 2, 4, 5]);
+  for (const f of [...streets, ...rest]) assert.ok(f.geometry.coordinates.length > 50 && f.geometry.coordinates.every((l) => l.length > 1));
+  assert.ok(JSON.stringify([streets, rest]).length < 8e6, 'small enough for a phone');
 });
 
 test('heights are believable', () => {

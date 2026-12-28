@@ -13,6 +13,7 @@ const RIDE_ZOOM = 16.4; // about 400 m of road ahead on a phone
 const FONT = ['Figtree', 'sans-serif'];
 const text = (color, halo = '#fffffa') => ({ 'text-color': color, 'text-halo-color': halo, 'text-halo-width': 1.6 });
 const wide = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
+const color = ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color];
 const empty = { type: 'FeatureCollection', features: [] };
 
 // Every region's map, one on top of the other, so that all of them can be seen and tapped. Only the parts in view are downloaded.
@@ -27,6 +28,8 @@ function style(regions) {
     version: 8,
     sources: {
       ...Object.fromEntries(each.map(({ source, url }) => [source, { type: 'vector', url: `pmtiles://${new URL(url, document.baseURI)}`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }])),
+      streets: { type: 'geojson', data: empty, tolerance: 0.6 },
+      network: { type: 'geojson', data: empty, tolerance: 0.6 },
       others: { type: 'geojson', data: empty },
       back: { type: 'geojson', data: empty },
       ride: { type: 'geojson', data: empty },
@@ -42,6 +45,9 @@ function style(regions) {
       roads('collector', ['==', 'r', 3], '#fff', wide(11, 1, 14, 4, 18, 20)),
       roads('main', ['>=', 'r', 4], ['interpolate', ['linear'], ['zoom'], 11, '#fff', 14, '#f8e9c3'], wide(8, 0.6, 11, 1.6, 14, 5, 18, 24)),
       roads('paths', ['==', 'r', 0], '#74ab8c', wide(12, 0.8, 14, 1.5, 18, 4), { 'line-dasharray': [2, 1.6] }),
+      // Every road by its kind, when that is switched on. Quiet streets are thin, or they would hide the rest.
+      { id: 'streets', type: 'line', source: 'streets', minzoom: 11.5, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': wide(11, 0.5, 14, 2, 18, 9) } },
+      { id: 'network', type: 'line', source: 'network', layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': wide(10, 1, 14, 3.4, 18, 12) } },
       { id: 'street-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 14, filter: ['all', ['!=', 'n', ''], ['!=', 'r', 1]],
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text('#5c6b66') },
       labels('nature', ['==', 'w', 4], 12.5, '#3c7a4c', { 'text-padding': 12 }),
@@ -54,11 +60,11 @@ function style(regions) {
         layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width } })),
       { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 9 } },
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color], 'line-width': 5 } },
+        paint: { 'line-color': color, 'line-width': 5 } },
       // Drawn only while one kind of road is picked out: the rest of the ride fades, and short stretches stay easy to spot.
       { id: 'ride-lit-edge', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 13 } },
       { id: 'ride-lit', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color], 'line-width': 8 } },
+        paint: { 'line-color': color, 'line-width': 8 } },
       { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.4] } },
       { id: 'back', type: 'line', source: 'back', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2272d6', 'line-width': 4, 'line-dasharray': [0.1, 2] } },
       { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
@@ -130,6 +136,10 @@ export async function createMap(regions, region, { onPick, onChoose }) {
   const midway = () => (document.getElementById('turn').offsetHeight + document.getElementById('ride-bar').offsetTop - map.getContainer().clientHeight) / 2;
   const loaded = new Promise((done) => map.once('load', () => { map.addImage('arrow', arrow()); done(); }));
 
+  // Not while riding, when only the way ahead matters.
+  let coloured = false, drawn = false; // drawn: whether a ride is on the map
+  const showNetwork = () => { for (const id of ['streets', 'network']) map.setLayoutProperty(id, 'visibility', coloured && !moved ? 'visible' : 'none'); };
+
   return {
     map,
     pin(which, at) {
@@ -156,6 +166,7 @@ export async function createMap(regions, region, { onPick, onChoose }) {
      */
     riding(onMoved, onTapped = null) {
       moved = onMoved;
+      loaded.then(showNetwork);
       tapped = onTapped;
       aim = null;
       popup?.remove();
@@ -187,9 +198,13 @@ export async function createMap(regions, region, { onPick, onChoose }) {
     async showOnly(kind) {
       await loaded;
       const on = kind !== null;
+      for (const id of ['streets', 'network']) {
+        map.setFilter(id, on ? ['==', 'level', kind] : null);
+        map.setPaintProperty(id, 'line-opacity', on || !drawn ? 1 : 0.6); // a chosen ride has to stand out
+      }
       for (const id of ['ride-lit-edge', 'ride-lit']) map.setFilter(id, ['==', 'level', on ? kind : -1]);
       map.setPaintProperty('ride-edge', 'line-opacity', on ? 0 : 1);
-      map.setPaintProperty('ride', 'line-color', on ? '#5f6f6a' : ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color]);
+      map.setPaintProperty('ride', 'line-color', on ? '#5f6f6a' : color);
       map.setPaintProperty('ride', 'line-width', on ? 3 : 5);
       map.setPaintProperty('others', 'line-opacity', on ? 0 : 0.75);
       map.setLayoutProperty('loose', 'visibility', on ? 'none' : 'visible');
@@ -200,6 +215,15 @@ export async function createMap(regions, region, { onPick, onChoose }) {
       map.getSource('back').setData(points ? feature(points, {}) : empty);
     },
     /** Pick out a part of the ride, or nothing with null. */
+    /** Colour every road by its kind, from the files that js/worker.js makes, or stop with null. */
+    async network(files) {
+      await loaded;
+      coloured = !!files;
+      showNetwork();
+      if (!files) return;
+      map.getSource('streets').setData(files.streets);
+      map.getSource('network').setData(files.rest);
+    },
     async light(points) {
       await loaded;
       map.getSource('lit').setData(points ? feature(points, {}) : empty);
@@ -211,6 +235,7 @@ export async function createMap(regions, region, { onPick, onChoose }) {
       map.getSource('others').setData({ type: 'FeatureCollection',
         features: rides.map((r, index) => feature(r.points, { index })).filter((f) => f.properties.index !== chosen) });
       const ride = rides[chosen];
+      drawn = !!ride;
       map.getSource('ride').setData({ type: 'FeatureCollection', features: ride ? [
         ...ride.pieces.map((p) => feature(p.points, { level: p.level })),
         ...ride.notes.filter((x) => ['gravel', 'rough', 'unknown'].includes(x.kind)).map((x) => feature(x.points, { loose: 1 })),

@@ -1,6 +1,6 @@
 // Does the heavy work away from the page, so the map never stutters.
 import { loadGraph, isPath, streetName, metres } from './graph.js';
-import { findRides, line } from './finder.js';
+import { findRides, line, network } from './finder.js';
 import { directions, roadsAlong } from './turns.js';
 import { titleFor } from './places.js';
 
@@ -19,6 +19,11 @@ onmessage = async ({ data }) => {
       [graph, places] = loaded;
       postMessage({ ready: region });
       return;
+    }
+    if (data.network) {
+      // As files, because the map's own worker reads them from there without holding up the page.
+      const { streets, rest } = network(graph), file = (features) => URL.createObjectURL(new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' }));
+      return postMessage({ id: data.id, streets: file(streets), rest: file(rest) });
     }
     const { ask, id } = data, found = findRides(graph, ask);
     if (found.problem) return postMessage({ id, problem: found.problem });

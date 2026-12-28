@@ -57,6 +57,9 @@ quiet street, some traffic, and busy with no lane. A separated lane that OpenStr
 Calm streets on a signed bike route cost a little less than the ones beside them, and back alleys cost more. (Victoria's file was made before
 these two were recorded, so they start there when it is next rebuilt.)
 
+"Colour roads" shows every road on the map by these kinds. It is drawn from the file the route finder already has, so it downloads nothing more.
+Driveways, parking lots, rough trails and places to walk the bike are left out, and a lane in one direction only counts as a lane.
+
 Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the Victoria counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
 

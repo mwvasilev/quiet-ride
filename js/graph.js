@@ -110,6 +110,7 @@ export const steepest = (g, d) => (d & 1 ? g.maxDown : g.maxUp)[d >> 1] / 5;
 export const calm = (g, d) => (g.calm[d >> 1] >> (d & 1 ? 2 : 0)) & 3;
 export const bikeLane = (g, d) => (g.calm[d >> 1] >> (d & 1 ? 6 : 4)) & 3; // 0 none, 1 painted, 2 separated
 export const surface = (g, d) => (g.way[d >> 1] >> 5) & 3;
+export const canRide = (g, d) => !!(g.way[d >> 1] & (d & 1 ? CAN_BACK : CAN_FORWARD));
 export const isWalk = (g, d) => !!(g.way[d >> 1] & WALK);
 export const isBeside = (g, d) => !!(g.way[d >> 1] & BESIDE);
 export const isLink = (g, d) => !!(g.way[d >> 1] & LINK);

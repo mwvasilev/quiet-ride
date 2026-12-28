@@ -355,10 +355,13 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
 /** Download the region's roads for the worker, and its places for the search. */
 async function load() {
   const wanted = region, absolute = (path) => new URL(path, document.baseURI).href;
+  ready?.done(); // anyone waiting for the last region waits for this one instead
   loaded = new Promise((done, fail) => { ready = { done, fail }; });
   loaded.catch(() => {}); // run() reports it
   search = null;
   worker.postMessage({ load: { region: wanted.id, graph: absolute(wanted.graph), places: absolute(wanted.places) } });
+  files = null; // the last region's colours
+  if (choices.colours) colourRoads(true);
   try {
     const [places, businesses, addresses] = await Promise.all([json(wanted.places), json(wanted.businesses).catch(() => []), json(wanted.addresses).catch(() => [])]);
     if (region !== wanted) return;
@@ -370,13 +373,14 @@ async function load() {
   }
 }
 
-const find = async (ask) => {
-  await loaded;
+const send = async (message) => {
+  for (let now = null; now !== loaded;) await (now = loaded);
   return new Promise((done) => {
     waiting.set(++question, done);
-    worker.postMessage({ ask, id: question });
+    worker.postMessage({ ...message, id: question });
   });
 };
+const find = (ask) => send({ ask });
 
 const PROBLEMS = {
   'start-far': 'There’s no road or path you can use within 400 m of the start. Move the start, or allow more road types.',
@@ -468,9 +472,29 @@ $('show-list').addEventListener('click', () => {
 function showOnly(k) {
   lit = k;
   map.showOnly(k);
-  for (const button of $('cards').querySelectorAll('.names button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
+  const all = $('cards').querySelector('.all');
+  if (all) all.hidden = k === null;
+  for (const button of $('cards').querySelectorAll('.names span button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
 }
 for (const id of ['go', 'show-list']) $(id)?.addEventListener('click', () => showOnly(null)); // riding and the directions show every kind
+
+// Every road on the map in the colour of its kind. The phone already has them all, for finding rides.
+$('colours-key').append(...KINDS.map((kind) => el('li', {}, el('i', { style: `background:${kind.color}` }), kind.name)));
+let files = null;
+async function colourRoads(on) {
+  choices.colours = on;
+  save();
+  $('colours-on').setAttribute('aria-pressed', on);
+  $('colours-key').hidden = !on;
+  if (on) {
+    const asked = files ||= send({ network: true }), made = await asked.catch(() => null);
+    if (asked !== files) return; // the region has changed since
+    if (made?.streets && choices.colours) return map.network(made);
+    files = null;
+  }
+  map.network(null);
+}
+$('colours-on').addEventListener('click', () => colourRoads(!choices.colours));
 
 // One column for each ride, so that every line can be compared across them. Tapping a column chooses that ride,
 // and tapping a kind of road shows where it is.
@@ -486,7 +510,7 @@ function pick(i, fit = false) {
       .map(([name, m]) => [name, (r) => (m(r) >= 15 ? distance(m(r)) : '–')]),
     ...(rides.some((r) => r.rough) ? [['Rough trail', (r) => (r.rough ? distance(r.rough) : '–')]] : []),
   ];
-  const names = el('div', { className: 'names' }, ...rows.map(([name, , color, k]) => {
+  const names = el('div', { className: 'names' }, el('button', { type: 'button', className: 'all', hidden: true, textContent: 'Show all', onclick: () => showOnly(null) }), ...rows.map(([name, , color, k]) => {
     const row = el('span', {}, ...(color ? [el('button', { type: 'button', disabled: rides[i].kinds[k] < 10, onclick: () => showOnly(lit === k ? null : k) }, el('i', { style: `background:${color}` }), name)] : [name]));
     if (!color) row.setAttribute('aria-hidden', 'true'); // each ride says these itself
     else {
@@ -498,7 +522,7 @@ function pick(i, fit = false) {
   $('cards').replaceChildren(names, ...rides.map((r, k) => {
     const time = duration(r.seconds / 60), label = r.labels[0] || (k ? 'Another' : 'Best fit');
     const mix = el('div', { className: 'mix' }, ...kinds.filter((x) => r.kinds[x.k] >= 10).map((x) => el('i', { style: `flex:${r.kinds[x.k]} 1 0;background:${x.color}` })));
-    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: r.seconds >= 3600 ? time.replace(' min', '') : time }),
+    const card = el('button', { type: 'button', onclick: () => { if (k === chosen) lit = null; pick(k); } }, el('b', { textContent: r.seconds >= 3600 ? time.replace(' min', '') : time }),
       el('em', { textContent: label }), mix, ...rows.map(([, value]) => el('span', { textContent: value(r) })));
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', k === i);
