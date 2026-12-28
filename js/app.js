@@ -31,6 +31,8 @@ const share = (part, whole) => {
 // Choices are remembered on this phone. Places are not.
 const SAVED = 'quiet-ride-choices';
 const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
+// "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
+if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
 let here = null, region, map, ride, search, seed = 1, stretch = false;
 
@@ -46,31 +48,27 @@ function show() {
     const input = form.querySelector(`input[name=${name}][value="${choices[name]}"]`);
     if (input) input.checked = true;
   }
-  if (choices.traffic === 2) choices.lane = choices.busy = false;
+  if (choices.traffic === 2) choices.busy = false;
   for (const name of ['some', 'lane', 'busy', 'rough']) form.elements[name].checked = choices[name];
   $('bike').value = choices.bike;
   $('types-now').textContent = [
     choices.rough ? 'Rough trails too' : 'No rough trails',
     ['no gravel', 'a little gravel', 'gravel is fine'][choices.gravel],
   ].join(', ');
-  // One line that says how rides will be chosen; opening it shows the controls.
-  $('prefs-now').textContent = [
-    ['Some traffic is fine', 'Quiet roads', 'No busy roads'][choices.traffic],
-    ['any hills', 'gentle hills', 'flat'][choices.hills],
-    ['', 'nice views', 'the prettiest way'][choices.scenic],
-    BIKES[choices.bike].name.toLowerCase(),
-  ].filter(Boolean).join(', ');
+  $('traffic-note').hidden = choices.traffic < 2;
+  $('traffic-note').textContent = choices.lane ? 'Except where there’s a bike lane, or for a few metres to cross' : 'Except for a few metres to cross';
   $('trip').hidden = !spots.end;
   slider();
 }
 
-// With somewhere to go, the far left of the slider means "just get there".
+// With somewhere to go, the ride is no longer than it needs to be until they ask. The far left of the slider goes back to that.
 function slider() {
   const s = $('slider'), time = choices.unit === 'time', direct = !!spots.end && !stretch;
   const [low, high, step] = time ? [15, 360, 15] : [2, 80, 1];
   Object.assign(s, { min: spots.end ? low - step : low, max: high, step });
   s.value = direct ? s.min : time ? choices.minutes : choices.km;
-  $('unit').textContent = time ? 'Use distance' : 'Use time';
+  s.hidden = direct;
+  $('unit').textContent = direct ? 'Make it longer' : time ? 'Use distance' : 'Use time';
   $('amount').textContent = direct ? 'Just get there' : time ? duration(choices.minutes) : `${choices.km} km`;
   s.setAttribute('aria-valuetext', $('amount').textContent);
 }
@@ -84,7 +82,8 @@ $('slider').addEventListener('input', () => {
 });
 
 $('unit').addEventListener('click', () => {
-  choices.unit = choices.unit === 'time' ? 'km' : 'time';
+  if (spots.end && !stretch) stretch = true;
+  else choices.unit = choices.unit === 'time' ? 'km' : 'time';
   slider();
   save();
 });
@@ -92,21 +91,16 @@ $('unit').addEventListener('click', () => {
 form.addEventListener('change', ({ target }) => {
   if (target.type === 'checkbox') {
     choices[target.name] = target.checked;
-    // "No busy roads" and the busy road switches are the same rule, so they move together.
-    if (['lane', 'busy'].includes(target.name)) {
-      if (target.checked && choices.traffic === 2) choices.traffic = 1;
-      if (!choices.lane && !choices.busy) choices.traffic = 2;
-    }
+    // "No busy roads" and the switch for busy roads with no lane are the same rule, so they move together.
+    if (target.name === 'busy') choices.traffic = target.checked ? Math.min(choices.traffic, 1) : 2;
   } else if (target.id === 'bike') choices.bike = target.value;
   else if (['traffic', 'hills', 'scenic', 'gravel'].includes(target.name)) {
-    if (target.name === 'traffic' && choices.traffic === 2 && +target.value < 2) choices.lane = choices.busy = true;
+    if (target.name === 'traffic' && choices.traffic === 2 && +target.value < 2) choices.busy = true;
     choices[target.name] = +target.value;
   } else return;
   show();
   save();
 });
-
-$('prefs').addEventListener('toggle', () => { if ($('prefs').open) $('sheet').scrollTo({ top: $('prefs').offsetTop - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
 
 // ------------------------------------------------------------------ start and end
 
@@ -122,7 +116,7 @@ function setSpot(which, spot) {
   form.querySelector(`.clear[data-for=${which}]`).hidden = !spot;
   map.pin(which, spot && spot.at);
   if (which === 'end') stretch = false;
-  if (which === 'start' && spot) say('');
+  if (spot) say('');
   show();
 }
 
@@ -150,71 +144,114 @@ for (const button of form.querySelectorAll('.clear')) {
   button.addEventListener('click', () => { setSpot(button.dataset.for, null); $(button.dataset.for).focus(); });
 }
 
+// Tap once on the map to set the start or the end.
+function pickOnMap(which) {
+  $('picking-what').textContent = which === 'start' ? 'Tap the map where you’ll start' : 'Tap the map where you want to go';
+  $('picking').hidden = false;
+  document.body.classList.add('picking');
+  $('locate').hidden = true;
+  map.picking((at) => { stopPicking(); setSpot(which, { at, name: 'Spot on the map' }); showSpots(); });
+}
+
+// Keep both ends in view once the sheet is back.
+function showSpots() {
+  const ends = [spots.start?.at || here, spots.end?.at].filter(Boolean);
+  if (ends.length) map.fit(ends, 15);
+}
+
+function stopPicking() {
+  $('picking').hidden = true;
+  document.body.classList.remove('picking');
+  $('locate').hidden = false;
+  map.picking(null);
+}
+$('picking-stop').addEventListener('click', stopPicking);
+
 for (const which of ['start', 'end']) {
   const input = $(which), list = $(`${which}-list`);
-  let options = [], active = 0;
+  let rows = [], active = -1, pressing = false;
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
   const mark = (i) => {
     active = i;
     [...list.children].forEach((li, k) => li.setAttribute('aria-selected', k === i));
+    if (i < 0) return input.removeAttribute('aria-activedescendant');
     input.setAttribute('aria-activedescendant', `${which}-${i}`);
-    list.children[i]?.scrollIntoView({ block: 'nearest' });
+    list.children[i].scrollIntoView({ block: 'nearest' });
   };
-  const choose = (i) => {
-    if (!options[i]) return;
-    setSpot(which, options[i]);
+  const finish = () => {
+    pressing = false;
     close();
     input.blur();
-    map.go(spots[which].at, 13);
+    document.body.classList.remove('typing');
   };
+  const choose = (i) => {
+    const row = rows[i];
+    if (!row) return;
+    if (row.act) input.value = spots[which]?.name || '';
+    finish();
+    if (row.act) return row.act();
+    setSpot(which, row);
+    map.go(row.at, 13);
+  };
+  const suggest = () => {
+    const typed = input.value.trim(), known = spots[which] && input.value === spots[which].name;
+    const places = typed && !known && search ? search(typed, spots.start?.at || here) : [];
+    rows = [...places,
+      !typed && which === 'start' && here ? { name: 'Where I am', act: () => setSpot('start', null) } : null,
+      { name: 'Choose on the map', act: () => pickOnMap(which) }].filter(Boolean);
+    const none = typed.length > 2 && !known && !places.length;
+    list.replaceChildren(...rows.map((o, i) => {
+      const li = el('li', { id: `${which}-${i}`, role: 'option', className: o.act ? 'act' : '' }, el('span', { textContent: o.name }), o.kind ? el('small', { textContent: o.kind }) : null);
+      li.addEventListener('click', () => choose(i));
+      return li;
+    }), ...(none ? [el('li', { className: 'none', textContent: search ? 'Nothing by that name. Try a street address.' : 'Still loading places…' })] : []));
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    mark(places.length ? 0 : -1);
+  };
+  // A phone may take the focus away before the tap on a row counts, so the list stays until the finger is up.
+  list.addEventListener('pointerdown', (event) => { pressing = true; event.preventDefault(); });
+  for (const type of ['pointerup', 'pointercancel']) {
+    window.addEventListener(type, () => { if (pressing) setTimeout(() => { pressing = false; if (document.activeElement !== input) settle(); }, 350); });
+  }
   input.addEventListener('focus', () => {
     document.body.classList.add('typing');
     $('sheet').scrollTop = 0;
-    $('nothing').textContent = '';
     input.select();
+    suggest();
   });
   input.addEventListener('input', () => {
-    options = search ? search(input.value, spots.start?.at || here) : [];
-    list.replaceChildren(...options.map((o, i) => {
-      const li = el('li', { id: `${which}-${i}`, role: 'option' }, el('span', { textContent: o.name }), el('small', { textContent: o.kind }));
-      li.addEventListener('pointerdown', (event) => event.preventDefault());
-      li.addEventListener('click', () => choose(i));
-      return li;
-    }));
-    list.hidden = !options.length;
-    input.setAttribute('aria-expanded', String(!!options.length));
-    if (options.length) mark(0);
-    $('nothing').textContent = !options.length && input.value.trim().length > 2 ? (search ? 'Nothing by that name. Try a street address.' : 'Still loading places…') : '';
-    if (!input.value) setSpot(which, null);
+    if (!input.value && spots[which]) setSpot(which, null);
+    suggest();
   });
   input.addEventListener('keydown', (event) => {
     if (list.hidden) return;
-    if (event.key === 'ArrowDown') mark((active + 1) % options.length);
-    else if (event.key === 'ArrowUp') mark((active + options.length - 1) % options.length);
-    else if (event.key === 'Enter') choose(active);
+    if (event.key === 'ArrowDown') mark((active + 1) % rows.length);
+    else if (event.key === 'ArrowUp') mark((active + rows.length) % rows.length === active ? rows.length - 1 : (active - 1 + rows.length) % rows.length);
+    else if (event.key === 'Enter') active >= 0 ? choose(active) : finish();
     else if (event.key === 'Escape') close();
     else return;
     event.preventDefault();
   });
-  // Text that was never matched to a place would be ignored silently, so put back what is really set.
-  input.addEventListener('blur', () => {
+  // Text that was never matched to a place would be ignored silently, so take the best match or put back what is really set.
+  const settle = () => {
+    if (list.hidden) return;
     document.body.classList.remove('typing');
-    if (!list.hidden && options.length && input.value !== (spots[which]?.name || '')) choose(active);
-    else if (input.value !== (spots[which]?.name || '')) {
-      say(`Couldn’t find “${input.value}”. Try another name, or tap the map.`);
+    const changed = input.value !== (spots[which]?.name || '');
+    close();
+    if (changed && rows[active] && !rows[active].act) return choose(active);
+    if (changed) {
+      say(`Couldn’t find “${input.value}”. Try another name, or choose it on the map.`);
       input.value = spots[which]?.name || '';
     }
-    close();
-  });
+  };
+  input.addEventListener('blur', () => { if (!pressing) settle(); });
 }
 
-// Leaving the box brings the map back, where a tap sets the start or the end.
-$('on-map').addEventListener('pointerdown', (event) => event.preventDefault());
-$('on-map').addEventListener('click', () => {
-  const input = document.activeElement;
-  input.value = spots[input.id]?.name || '';
-  input.dispatchEvent(new Event('input'));
-  input.blur();
+// Some phones lay the keyboard over the page instead of shrinking it. Lift the sheet clear of it.
+window.visualViewport?.addEventListener('resize', () => {
+  const v = window.visualViewport, covered = v.scale > 1.01 ? 0 : Math.max(0, innerHeight - v.height - v.offsetTop);
+  document.documentElement.style.setProperty('--covered', `${covered > 80 ? Math.round(covered) : 0}px`);
 });
 
 // ------------------------------------------------------------------ finding
@@ -314,8 +351,9 @@ $('change').addEventListener('click', () => back());
 function pick(i, fit = false) {
   chosen = i;
   $('cards').replaceChildren(...rides.map((r, k) => {
-    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: duration(r.seconds / 60) }),
-      el('span', { textContent: r.labels[0] || (k ? 'Another way' : 'Best fit') }));
+    const card = el('button', { type: 'button', onclick: () => pick(k) }, el('b', { textContent: duration(r.seconds / 60).replace(' min', r.seconds >= 3600 ? '' : ' min') }),
+      el('em', { textContent: r.labels[0] || (k ? 'Another way' : 'Best fit') }),
+      el('span', { textContent: distance(r.metres) }), el('span', { textContent: `${Math.round(r.up)} m up` }), el('span', { textContent: `${share(r.by[0] + r.by[1], r.metres)} calm` }), bar(r));
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', k === i);
     return card;
@@ -331,25 +369,32 @@ $('cards').addEventListener('keydown', (event) => {
   $('cards').children[chosen].focus();
 });
 
-function detail(r) {
+// How much of the ride is calm, has some traffic or is busy.
+function levels(r) {
   const looks = [r.by[0], r.by[1], r.by[2], r.busyLane, r.by[3] - r.busyLane], shown = [0, 0, 0];
   looks.forEach((m, i) => { shown[levelOf(i)] += m; });
-  const mix = el('div', { className: 'mix' }), key = el('div', { className: 'key' });
+  return { looks, shown };
+}
+
+function bar(r) {
+  const mix = el('div', { className: 'mix' });
   mix.setAttribute('aria-hidden', 'true');
-  shown.forEach((m, i) => {
-    if (m <= 1) return;
-    mix.append(el('div', { className: `lv${i}`, style: `flex:${m} 1 0;min-width:3px` }));
-    key.append(el('span', {}, el('i', { className: `lv${i}` }), `${share(m, r.metres)} ${LEVELS[i].name}`));
-  });
+  levels(r).shown.forEach((m, i) => { if (m > 1) mix.append(el('div', { className: `lv${i}`, style: `flex:${m} 1 0;min-width:3px` })); });
+  return mix;
+}
+
+function detail(r) {
+  const { looks, shown } = levels(r), key = el('div', { className: 'key' });
+  shown.forEach((m, i) => { if (m > 1) key.append(el('span', {}, el('i', { className: `lv${i}` }), `${share(m, r.metres)} ${LEVELS[i].name}`)); });
   const loose = r.gravel + r.rough, notes = headsUp(r), counted = r.road ? Math.round((100 * r.counted) / r.road) : 100;
   const fold = (title, ...inside) => el('details', { className: 'fold' }, el('summary', { textContent: title }), ...inside);
   $('detail').replaceChildren(...[
     el('h2', { textContent: r.title }),
-    el('p', { className: 'fine', textContent: [distance(r.metres), `${Math.round(r.up)} m up`, loose >= 15 && `${distance(loose)} ${r.rough ? 'rough or gravel' : 'gravel'}`].filter(Boolean).join(', ') }),
-    mix, key,
+    key,
+    loose >= 15 ? el('p', { className: 'fine', textContent: `${distance(loose)} of ${r.rough ? 'rough trail or gravel' : 'gravel'}` }) : null,
     el('div', { className: 'actions' }, el('button', { type: 'button', className: 'main', id: 'go', textContent: 'Start ride', onclick: () => ride.start(r) })),
     el('div', { className: 'after' }, download(r),
-      el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
+      spots.end && !stretch ? null : el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
     notes.length ? fold('Heads up', ...notes) : null,
     fold('Hills', hill(r)),
     fold('Roads and how sure this is',

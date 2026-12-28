@@ -319,11 +319,23 @@ for i, c in enumerate(counts):
     by_street[street_key(c[2])].append(i)
 
 
-def count_for(name, xy):
-    """The newest count on this street within 350 m, nearest first among equals; -1 if there is none."""
+# The kind of road each count was taken on. A main road often carries on under the same name as a quiet street,
+# and its traffic says nothing about the quiet part.
+lines = collections.defaultdict(list)
+for t, ids, _ in ways:
+    if t.get("name") and t["highway"] in DRIVE | {"primary_link", "secondary_link", "tertiary_link"}:
+        lines[street_key(t["name"])].append((LineString([TO_UTM.transform(*nodes[i]) for i in ids]), t["highway"].replace("_link", "")))
+count_kind = [min(((line.distance(Point(x, y)), kind) for line, kind in lines.get(street_key(street), ())), default=(0, None))[1]
+              for x, y, street, _, _ in counts]
+
+
+def count_for(name, kind, xy):
+    """The newest count on this street and kind of road within 350 m, nearest first among equals; -1 if there is none."""
     best, pick = 1e9, -1
     middle = xy[len(xy) // 2]
     for i in by_street.get(street_key(name), ()) if name else ():
+        if count_kind[i] != kind:
+            continue
         d = math.hypot(counts[i][0] - middle[0], counts[i][1] - middle[1])
         if d <= 350 and d + 25 * (2027 - counts[i][4]) < best:
             best, pick = d + 25 * (2027 - counts[i][4]), i
@@ -375,7 +387,7 @@ for t, ids, mode in ways:
         e.kind, e.mode, e.fwd, e.back, e.name, e.surf = kind, mode, fwd, back, name, surface_of(t)
         e.limit = t.get("maxspeed", "?")
         e.link = kind == "service" and t.get("service") in ("driveway", "parking_aisle")
-        e.count = count_for(name, e.xy) if kind in DRIVE and kind != "service" else -1
+        e.count = count_for(name, kind, e.xy) if kind in DRIVE and kind != "service" else -1
         if kind not in DRIVE:
             level = AWAY
         elif e.count >= 0:

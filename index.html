@@ -31,6 +31,7 @@
 </section>
 
 <main id="sheet">
+  <div id="picking" hidden><b id="picking-what" role="status"></b><button type="button" class="quiet" id="picking-stop">Cancel</button></div>
   <div id="resume" hidden><b>You have a ride under way</b><button type="button" class="main" id="carry-on">Carry on</button><button type="button" class="quiet" id="drop">End it</button></div>
   <form id="plan" autocomplete="off">
     <h1 class="sr">Quiet ride</h1>
@@ -49,9 +50,6 @@
       </div>
     </div>
     <p id="where" class="hint" role="status"></p>
-    <p id="nothing" class="hint typing-only" role="status"></p>
-    <button type="button" class="quiet typing-only" id="on-map">Pick on the map</button>
-
     <fieldset id="trip" class="seg" hidden>
       <legend class="sr">Trip</legend>
       <label><input type="radio" name="trip" value="one" checked><span>One way</span></label>
@@ -64,24 +62,25 @@
       <input id="slider" type="range" aria-label="How long">
     </fieldset>
 
-    <details id="prefs">
-      <summary><span id="prefs-now"></span></summary>
-      <label class="row"><span>Bike</span><select id="bike"></select></label>
-    <fieldset class="seg" id="traffic"><legend>Traffic</legend>
-      <label><input type="radio" name="traffic" value="0"><span>Some is fine</span></label>
-      <label><input type="radio" name="traffic" value="1"><span>Mostly quiet</span></label>
-      <label><input type="radio" name="traffic" value="2"><span>No busy roads</span></label>
-    </fieldset>
-    <fieldset class="seg"><legend>Hills</legend>
-      <label><input type="radio" name="hills" value="0"><span>Bring them</span></label>
-      <label><input type="radio" name="hills" value="1"><span>Gentle</span></label>
-      <label><input type="radio" name="hills" value="2"><span>Very flat</span></label>
-    </fieldset>
-    <fieldset class="seg"><legend>Scenery</legend>
-      <label><input type="radio" name="scenic" value="0"><span>Not fussed</span></label>
-      <label><input type="radio" name="scenic" value="1"><span>Nice to have</span></label>
-      <label><input type="radio" name="scenic" value="2"><span>Go out of the way</span></label>
-    </fieldset>
+    <div class="wants">
+      <label class="want"><span>Bike</span><select id="bike"></select></label>
+      <fieldset class="want seg"><legend class="sr">Traffic</legend><span aria-hidden="true">Traffic</span>
+        <label><input type="radio" name="traffic" value="0"><span>Some is fine</span></label>
+        <label><input type="radio" name="traffic" value="1"><span>Mostly quiet</span></label>
+        <label><input type="radio" name="traffic" value="2"><span>No busy roads</span></label>
+      </fieldset>
+      <p id="traffic-note" class="hint" hidden></p>
+      <fieldset class="want seg"><legend class="sr">Hills</legend><span aria-hidden="true">Hills</span>
+        <label><input type="radio" name="hills" value="0"><span>Bring them</span></label>
+        <label><input type="radio" name="hills" value="1"><span>Gentle</span></label>
+        <label><input type="radio" name="hills" value="2"><span>Very flat</span></label>
+      </fieldset>
+      <fieldset class="want seg"><legend class="sr">Views</legend><span aria-hidden="true">Views</span>
+        <label><input type="radio" name="scenic" value="0"><span>Not fussed</span></label>
+        <label><input type="radio" name="scenic" value="1"><span>Nice to have</span></label>
+        <label><input type="radio" name="scenic" value="2"><span>Worth a detour</span></label>
+      </fieldset>
+    </div>
 
     <details id="types">
       <summary><span>Road types</span><span id="types-now"></span></summary>
@@ -95,8 +94,6 @@
         <label><input type="radio" name="gravel" value="2"><span>Any</span></label>
       </fieldset>
       <p class="hint">Paths, separated bike lanes and quiet streets are always used. Stairs never are.</p>
-    </details>
-
     </details>
 
     <div class="go"><button type="submit" class="main" id="find">Find rides</button></div>

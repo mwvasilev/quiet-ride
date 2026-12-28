@@ -40,16 +40,38 @@ test('the usual ride is mostly calm and does not repeat itself much', () => {
   assert.ok(best.repeated / best.metres < 0.12);
 });
 
-test('no busy roads means none', () => {
-  for (const r of check(ask({ km: 20 }, { traffic: 2 }), { loop: true })) assert.equal(r.by[net.BUSY], 0);
-  for (const r of check(ask({ start: SQUARE, end: UVIC }, { traffic: 2 }))) assert.equal(r.by[net.BUSY], 0);
+// The longest unbroken stretch of busy road with no bike lane.
+function bare(graph, path) {
+  let now = 0, most = 0;
+  for (const d of path) {
+    now = net.calm(graph, d) === net.BUSY && net.bikeLane(graph, d) !== 1 ? now + net.metres(graph, d) : 0;
+    most = Math.max(most, now);
+  }
+  return most;
+}
+
+test('no busy roads means none without a lane, apart from a few metres to cross', () => {
+  for (const more of [{ km: 20 }, { start: SQUARE, end: UVIC }]) {
+    const answer = ask(more, { traffic: 2 });
+    for (const r of check(answer)) assert.ok(bare(answer.graph, r.path) <= 100);
+  }
+});
+
+test('a short break in a bike lane does not cause a long detour', () => {
+  const trip = { start: [-123.336, 48.446], end: [-123.3755, 48.4532] }; // Hillside to Uptown
+  const [usual] = check(ask(trip)), [strict] = check(ask(trip, { traffic: 2 }));
+  assert.ok(strict.metres < usual.metres * 1.35, `${strict.metres} against ${usual.metres}`);
+});
+
+test('a trip gives three ways to compare', () => {
+  for (const traffic of [0, 1, 2]) assert.equal(check(ask({ start: SQUARE, end: UVIC }, { traffic })).length, 3);
 });
 
 test('road types that are off are never used', () => {
-  for (const r of check(ask({ km: 25 }, { busy: false }), { loop: true })) assert.ok(Math.abs(r.by[net.BUSY] - r.busyLane) < 0.01);
+  for (const r of check(ask({ km: 25 }, { busy: false }), { loop: true })) assert.ok(r.by[net.BUSY] - r.busyLane < 0.02 * r.metres);
   for (const r of check(ask({ km: 25 }, { gravel: 0 }), { loop: true })) assert.equal(r.gravel + r.unknownPath, 0);
-  const none = ask({ start: SQUARE, end: UVIC }, { some: false, traffic: 2, gravel: 0 });
-  if (!none.problem) for (const r of none.rides) assert.equal(r.by[net.SOME] + r.by[net.BUSY], 0);
+  const none = ask({ start: SQUARE, end: UVIC }, { some: false, lane: false, traffic: 2, gravel: 0 });
+  if (!none.problem) for (const r of none.rides) { assert.equal(r.by[net.SOME] + r.busyLane, 0); assert.ok(bare(none.graph, r.path) <= 100); }
 });
 
 test('gravel stays under its share, or the answer says it could not', () => {

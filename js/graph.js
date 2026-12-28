@@ -13,7 +13,7 @@ const CAN_FORWARD = 1, CAN_BACK = 2, WALK = 4, BESIDE = 8, LINK = 16, HEAVY = 12
 
 const TYPES = { u1: Uint8Array, u2: Uint16Array, u4: Uint32Array, i2: Int16Array, i4: Int32Array };
 const PER_EDGE = ['a', 'b', 'len', 'up', 'down', 'steepUp', 'steepDown', 'maxUp', 'maxDown', 'way', 'calm',
-  'scenic', 'water', 'name', 'count'];
+  'scenic', 'water', 'name', 'count', 'gap'];
 
 export async function loadGraph(url) {
   const response = await fetch(url);
@@ -32,8 +32,56 @@ export function decode(buffer) {
   }
   g.kx = 111320 * Math.cos((head.center[1] * Math.PI) / 180);
   g.ky = 110574;
-  return connect(g);
+  connect(g);
+  g.gap = shortBits(g);
+  return g;
 }
+
+export const LANE_GAP = 1, HOP = 2;
+const GAP = 40, HOP_LENGTH = 50;
+
+/**
+ * Short bits of busy road with no lane that should not close a way to someone avoiding busy roads.
+ *
+ * HOP: a few metres along a busy road from one side street to the next, much the same as crossing it.
+ *
+ * LANE_GAP: edges where a bike lane on a busy road stops for a few metres and then carries on, as many do at a junction.
+ * Without this, one break of 20 m would close the whole street to someone who only wants busy roads with a lane.
+ */
+function shortBits(g) {
+  const gap = new Uint8Array(g.a.length), seen = new Uint8Array(g.a.length), touching = new Map();
+  const bare = (e) => calm(g, e * 2) === BUSY && !bikeLane(g, e * 2) && !bikeLane(g, e * 2 + 1) && g.names[g.name[e]];
+  for (let e = 0; e < g.a.length; e++) {
+    if (!isHeavy(g, e * 2) || !g.names[g.name[e]]) continue;
+    for (const v of [g.a[e], g.b[e]]) touching.set(v, [...(touching.get(v) || []), e]);
+  }
+  const aside = (v) => { // is there a calmer way off the busy road here?
+    for (let i = g.start[v]; i < g.start[v + 1]; i++) if (calm(g, g.leaving[i]) < BUSY && !isWalk(g, g.leaving[i]) && !isLink(g, g.leaving[i])) return true;
+    return false;
+  };
+  for (let e = 0; e < g.a.length; e++) {
+    if (calm(g, e * 2) === BUSY && !bikeLane(g, e * 2) && g.len[e] <= HOP_LENGTH * 10 && aside(g.a[e]) && aside(g.b[e])) gap[e] = HOP;
+  }
+  for (let e = 0; e < g.a.length; e++) {
+    if (seen[e] || !bare(e)) continue;
+    const run = [e], ends = new Set();
+    let length = 0;
+    seen[e] = 1;
+    for (let i = 0; i < run.length; i++) {
+      length += g.len[run[i]] / 10;
+      for (const v of [g.a[run[i]], g.b[run[i]]]) {
+        for (const f of touching.get(v)) {
+          if (g.name[f] !== g.name[e]) continue;
+          if (!bare(f)) ends.add(v);
+          else if (!seen[f]) { seen[f] = 1; run.push(f); }
+        }
+      }
+    }
+    if (length <= GAP && ends.size > 1) for (const f of run) gap[f] = LANE_GAP;
+  }
+  return gap;
+}
+
 
 // List the directed edges leaving each node.
 function connect(g) {
