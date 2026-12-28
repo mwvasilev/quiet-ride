@@ -1,13 +1,15 @@
 // Search for somewhere to ride to. The lists are downloaded once and searched on the phone,
 // so nothing typed here is sent anywhere.
-import { index, find, suggest } from './addr.js';
+import { index, find, suggest, unpack } from './addr.js';
 
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '');
 // Short and long forms count as the same word.
 const SAME = { street: 'st', saint: 'st', avenue: 'ave', road: 'rd', drive: 'dr', mount: 'mt', mountain: 'mt', centre: 'center', ctr: 'center',
-  and: '', the: '', of: '', at: '', theatre: 'theater', uvic: 'university victoria', rec: 'recreation' };
+  and: '', the: '', of: '', at: '', theatre: 'theater', uvic: 'university victoria', rec: 'recreation',
+  ubc: 'university british columbia', sfu: 'simon fraser university', kits: 'kitsilano', childrens: 'children', vgh: 'vancouver general hospital' };
 const split = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map((w) => SAME[w] ?? w).join(' ').split(' ').filter(Boolean);
-const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc']);
+const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc',
+  'vancouver', 'burnaby', 'richmond', 'surrey', 'delta', 'langley', 'coquitlam', 'westminster']);
 // Kinds that cover enough ground for two lists to put them hundreds of metres apart.
 const SPREAD = new Set(['Park', 'Beach', 'Lake', 'Hospital', 'Clinic', 'School', 'University', 'College', 'Attraction', 'Recreation', 'Golf course', 'Airport', 'Farm', 'Trail']);
 const ORDER = ['Town', 'Neighbourhood', 'Park', 'Hospital', 'Beach', 'Lake', 'University', 'Museum', 'Library'];
@@ -34,17 +36,23 @@ function misfit(typed, word) {
   if (word.startsWith(typed)) return 0.4;
   if (typed.length < 4 || /\d/.test(typed)) return Infinity;
   if (word.includes(typed)) return 1.5;
-  const limit = typed.length < 8 ? 1 : 2, d = slips(typed, word, limit);
   // A wrong first letter is a rare mistake, and allowing it brings in unrelated words.
-  return d <= limit && typed[0] === word[0] ? 1 + d * 0.7 : Infinity;
+  if (typed[0] !== word[0]) return Infinity;
+  const limit = typed.length < 8 ? 1 : 2, d = slips(typed, word, limit);
+  return d <= limit ? 1 + d * 0.7 : Infinity;
 }
 
 export function placeSearch(places, addresses) {
-  const streets = index(addresses || []);
+  addresses = unpack(addresses || []);
+  const streets = index(addresses);
   const words = new Map(); // every word in every name -> its number
   const number = (w) => { if (!words.has(w)) words.set(w, words.size); return words.get(w); };
-  const entry = ([name, kind, lon, lat, size = 0, street = '', others = '']) => ({ name, kind, at: [lon, lat], size, street,
-    text: split(name).join(' '), names: split(name).map(number), others: split(others).map(number), type: split(kind).map(number), typeText: split(kind).join(' ') });
+  const kinds = new Map(); // there are only a few dozen, and a big region has a hundred thousand places
+  const typeOf = (kind) => { if (!kinds.has(kind)) kinds.set(kind, { type: split(kind).map(number), typeText: split(kind).join(' ') }); return kinds.get(kind); };
+  const entry = ([name, kind, lon, lat, size = 0, street = '', others = '']) => {
+    const parts = split(name);
+    return { name, kind, at: [lon, lat], size, street, text: parts.join(' '), names: parts.map(number), others: others ? split(others).map(number) : [], ...typeOf(kind) };
+  };
   // The two lists overlap, and big places are listed more than once. The first one, with its size, is kept.
   const list = [], same = new Map();
   for (const p of places.map(entry)) {
@@ -63,7 +71,8 @@ export function placeSearch(places, addresses) {
   for (const [street, city, homes] of addresses || []) {
     const [, y, x] = homes[homes.length >> 1];
     const name = street.toLowerCase().replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase());
-    list.push(entry([name, 'Street', x / 1e5 - 123.7, 48.3 + y / 1e5, 0, city]));
+    const side = { E: 'east', W: 'west', N: 'north', S: 'south' }[name.split(' ')[0]]; // "W 10th Ave" is also "West 10th"
+    list.push(entry([name, 'Street', x / 1e5 - 123.7, 48.3 + y / 1e5, 0, city, side]));
   }
 
   const named = (query, near, loose = false) => {

@@ -166,6 +166,7 @@ def estimate(tags):
 nodes = {}        # id -> (lon, lat), only for ridable ways
 node_tags = {}
 ways = []         # (tags, node ids, 'ride'|'walk')
+signed = set()    # ways that a signed bike route follows
 map_roads, coast, named = [], [], []
 areas = collections.defaultdict(list)
 places = []
@@ -187,6 +188,15 @@ GREEN = {("leisure", "park"), ("leisure", "nature_reserve"), ("leisure", "garden
 FACTORY = osmium.geom.WKBFactory()
 
 
+class Routes(osmium.SimpleHandler):
+    def relation(self, r):
+        if r.tags.get("route") == "bicycle" and r.tags.get("state") != "proposed":
+            signed.update(m.ref for m in r.members if m.type == "w")
+
+
+Routes().apply_file(PBF)
+
+
 class Reader(osmium.SimpleHandler):
     def node(self, n):
         t = {x.k: x.v for x in n.tags}
@@ -206,6 +216,7 @@ class Reader(osmium.SimpleHandler):
             areas["stream"].append(LineString([(p[1], p[2]) for p in pts]))
         if "highway" in t and any(inside(p[1], p[2]) for p in pts):
             mode = ridable(t)
+            t["signed"] = w.id in signed or t.get("lcn") == "yes" or t.get("cyclestreet") == "yes"
             if mode:
                 for i, lon, lat in pts:
                     nodes[i] = (lon, lat)
@@ -233,12 +244,21 @@ class Reader(osmium.SimpleHandler):
             add_place(t, p.x, p.y, round(to_utm(shape).area / 1e4, 1))
 
 
-Reader().apply_file(PBF, locations=True)
+Reader().apply_file(PBF, locations=True, filters=[osmium.filter.EmptyTagFilter()])
 print("read", len(ways), "ridable ways,", len(map_roads), "roads for the map")
 
 # ---------------------------------------------------------------- the sea
 
 frame = box(*BBOX)
+coast = linemerge([LineString(c) for c in coast if len(set(c)) > 1]) if coast else LineString()
+coast = [list(g.coords) for g in getattr(coast, "geoms", [coast]) if not g.is_empty]
+for c in coast:
+    # An extract can stop a little short of the frame, which leaves the shore open and the land taken for sea. Carry it on to the edge.
+    for end in (0, -1):
+        tip = Point(c[end])
+        if c[0] != c[-1] and frame.contains(tip) and frame.exterior.distance(tip) < 0.02:
+            edge = frame.exterior.interpolate(frame.exterior.project(tip))
+            c.insert(0 if end == 0 else len(c), (edge.x, edge.y))
 shore = [g for g in (LineString(c).intersection(frame) for c in coast) if not g.is_empty]
 shore = [p for g in shore for p in getattr(g, "geoms", [g]) if p.geom_type == "LineString"]
 merged = unary_union(shore + [frame.exterior])
@@ -257,7 +277,7 @@ for line in shore:
             for i in tree.query(probe, "within"):
                 votes[int(i)] += weight
 sea = [f for i, f in enumerate(faces) if votes[i] > 0]
-print("sea pieces", len(sea))
+print("sea pieces", len(sea), "covering %.0f%%" % (100 * sum(f.area for f in sea) / frame.area))
 
 # ---------------------------------------------------------------- what is worth looking at, on a 10 m grid
 
@@ -365,7 +385,7 @@ def is_junction(i):
 
 
 class Edge:
-    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy trail rail".split()
+    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy trail rail route".split()
 
 
 OLD_RAIL = {"abandoned", "disused", "razed"}
@@ -397,8 +417,9 @@ for t, ids, mode in ways:
         e.kind, e.mode, e.fwd, e.back, e.name, e.surf = kind, mode, fwd, back, name, surface_of(t)
         e.trail = is_trail(t)
         e.rail = kind not in DRIVE and (t.get("railway") in OLD_RAIL or name in rail_names)
+        e.route = t["signed"] and kind in DRIVE
         e.limit = t.get("maxspeed", "?")
-        e.link = kind == "service" and t.get("service") in ("driveway", "parking_aisle")
+        e.link = kind == "service" and t.get("service") in ("driveway", "parking_aisle", "alley")
         e.count = count_for(name, kind, e.xy) if kind in DRIVE and kind != "service" else -1
         if kind not in DRIVE:
             level = AWAY
@@ -480,7 +501,7 @@ flags = {i: node_flags(i) for i in at_node}
 
 def same(e, f):
     return (e.cat, e.lane, e.fwd, e.back) == (f.cat, f.lane, f.fwd, f.back) and all(
-        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy", "trail", "rail"))
+        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy", "trail", "rail", "route"))
 
 
 def flip(e):
@@ -623,7 +644,7 @@ for e, (at, number) in zip(edges, along):
     cols["steepDown"].append(round(steep_b))
     cols["maxUp"].append(min(255, round(max_f * 5)))
     cols["maxDown"].append(min(255, round(max_b * 5)))
-    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7 | e.trail << 8)
+    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7 | e.trail << 8 | e.route << 9)
     cols["calm"].append(e.cat[0] | e.cat[1] << 2 | e.lane[0] << 4 | e.lane[1] << 6)
     cols["scenic"].append(round(e.scenic * 255))
     cols["water"].append(round(e.water * 255))

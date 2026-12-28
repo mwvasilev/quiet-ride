@@ -1,0 +1,77 @@
+// Runs the ride finder on the Metro Vancouver map. The places used here are public ones.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import * as net from '../js/graph.js';
+import { findRides } from '../js/finder.js';
+import { placeSearch } from '../js/places.js';
+
+const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/vancouver.graph.gz', import.meta.url)));
+const g = net.decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/${name}`, import.meta.url)));
+const SCIENCE_WORLD = [-123.1035, 49.2733], CITY_HALL = [-123.1139, 49.2609], UBC = [-123.2494, 49.2636], TROUT_LAKE = [-123.0625, 49.256],
+  BURNABY_LAKE = [-122.942, 49.244], LAFARGE_LAKE = [-122.792, 49.286], LONSDALE_QUAY = [-123.083, 49.31], STEVESTON = [-123.183, 49.125];
+
+function ask(more, prefs) {
+  const answer = findRides(g, { bike: 'electric-trailer', ...more, prefs });
+  assert.ok(answer.rides?.length, `no rides: ${answer.problem}`);
+  for (const r of answer.rides) {
+    for (let i = 1; i < r.path.length; i++) assert.equal(net.headOf(answer.graph, r.path[i - 1]), net.tail(answer.graph, r.path[i]), 'gap in the ride');
+    assert.equal(r.rough, 0, 'rough trail without asking');
+  }
+  return answer;
+}
+const on = ({ graph, rides: [r] }, name) => r.path.filter((d) => name.test(net.streetName(graph, d))).reduce((sum, d) => sum + net.metres(graph, d), 0);
+
+test('trips follow the well known bikeways without long detours', () => {
+  const valley = ask({ start: TROUT_LAKE, end: BURNABY_LAKE });
+  assert.ok(on(valley, /Central Valley Greenway/) > 5000);
+  const spirit = ask({ start: LONSDALE_QUAY, end: [-123.15, 49.3245] });
+  assert.ok(on(spirit, /Spirit Trail/) > 3000);
+  for (const [start, end, most] of [[SCIENCE_WORLD, UBC, 1.4], [TROUT_LAKE, BURNABY_LAKE, 1.5], [CITY_HALL, STEVESTON, 1.7]]) {
+    const [r] = ask({ start, end }).rides;
+    assert.ok(r.metres < most * net.between(g, start, end), `${r.metres} m`);
+    assert.ok(r.kinds[5] < 0.02 * r.metres, `${r.kinds[5]} m of busy road`);
+  }
+});
+
+test('back alleys are not used in place of streets', () => {
+  const { graph, rides: [r] } = ask({ start: SCIENCE_WORLD, end: UBC });
+  assert.ok(r.path.filter((d) => net.isLink(graph, d)).reduce((sum, d) => sum + net.metres(graph, d), 0) < 0.05 * r.metres);
+});
+
+test('loops from the middle of town and from the suburbs', () => {
+  for (const start of [CITY_HALL, STEVESTON, LONSDALE_QUAY]) {
+    const [r] = ask({ start, km: 35 }).rides;
+    assert.ok(Math.abs(r.metres / 35000 - 1) <= 0.121);
+    assert.ok(r.kinds[5] < 0.03 * r.metres);
+  }
+});
+
+test('a start on a one-way path that leads only to a busy road still finds a way', () => {
+  ask({ start: LAFARGE_LAKE, end: [-122.76, 49.25] }, { traffic: 2 });
+});
+
+test('the land is not taken for sea', () => {
+  const water = (at) => g.water[net.nearest(g, at).edge];
+  assert.ok(water([-123.1, 49.24]) < 50); // Main Street and 33rd
+  assert.ok(water([-123.1435, 49.2885]) > 200); // English Bay
+});
+
+test('Vancouver addresses are found however the direction is written', () => {
+  const find = placeSearch([...read('vancouver.places.json'), ...read('vancouver.businesses.json')], read('vancouver.addresses.json'));
+  const first = (q) => find(q, CITY_HALL)[0]?.name || '';
+  for (const q of ['453 w 12th ave', '453 12th ave w', '453 West 12th Avenue, Vancouver, BC', '453 west twelfth']) assert.equal(first(q), '453 W 12th Ave, Vancouver', q);
+  assert.match(first('13450 104 ave surrey'), /^13450 104 Ave, Surrey/);
+  assert.match(first('13450 104th ave'), /^13450 104 Ave, Surrey/);
+  assert.match(first('science world'), /^Science World/);
+  assert.match(first('trout lake'), /^Trout Lake/);
+});
+
+test('every region has its files, and regions do not overlap', () => {
+  const regions = read('regions.json');
+  for (const r of regions) for (const key of ['graph', 'places', 'businesses', 'addresses', 'map']) assert.ok(fs.existsSync(new URL(`../${r[key]}`, import.meta.url)), r[key]);
+  const [a, b] = regions.map((r) => r.bbox);
+  assert.ok(a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]);
+});

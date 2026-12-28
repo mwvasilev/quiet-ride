@@ -15,16 +15,18 @@ const text = (color, halo = '#fffffa') => ({ 'text-color': color, 'text-halo-col
 const wide = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
 const empty = { type: 'FeatureCollection', features: [] };
 
-function style(region) {
+// Every region's map, one on top of the other, so that all of them can be seen and tapped. Only the parts in view are downloaded.
+function style(regions) {
+  const each = regions.map((r, i) => ({ source: `base${i}`, url: r.map }));
   const roads = (id, filter, color, width, more = {}) => ({ id, type: 'line', source: 'base', 'source-layer': 'roads', filter,
     layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, ...more } });
   const labels = (id, filter, size, color, more = {}) => ({ id, type: 'symbol', source: 'base', 'source-layer': 'labels', filter,
     layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': size, 'text-max-width': 7, 'symbol-sort-key': ['get', 'w'], ...more }, paint: text(color) });
   const green = (k, color) => ({ id: `green-${k}`, type: 'fill', source: 'base', 'source-layer': 'green', filter: ['==', 'k', k], paint: { 'fill-color': color, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 1] } });
-  return {
+  const style = {
     version: 8,
     sources: {
-      base: { type: 'vector', url: `pmtiles://${new URL(region.map, document.baseURI)}`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
+      ...Object.fromEntries(each.map(({ source, url }) => [source, { type: 'vector', url: `pmtiles://${new URL(url, document.baseURI)}`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }])),
       others: { type: 'geojson', data: empty },
       back: { type: 'geojson', data: empty },
       ride: { type: 'geojson', data: empty },
@@ -55,6 +57,8 @@ function style(region) {
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': 'arrow', 'icon-size': 0.5, 'icon-allow-overlap': true } },
     ],
   };
+  style.layers = style.layers.flatMap((layer) => (layer.source === 'base' ? each.map(({ source }) => ({ ...layer, id: `${layer.id}-${source}`, source })) : [layer]));
+  return style;
 }
 
 // A small white arrow that shows which way round to ride.
@@ -73,12 +77,12 @@ function arrow() {
 
 const feature = (points, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: points } });
 
-export async function createMap(region, { onPick, onChoose }) {
+export async function createMap(regions, region, { onPick, onChoose }) {
   await document.fonts.load('600 14px Figtree').catch(() => {});
   maplibregl.setWorkerUrl(new URL('../vendor/maplibre/maplibre-gl-worker.mjs', import.meta.url).href);
   maplibregl.addProtocol('pmtiles', new window.pmtiles.Protocol().tile);
-  const [w, s, e, n] = region.bbox;
-  const map = new maplibregl.Map({ container: 'map', style: style(region), center: region.center, zoom: 11.6, minZoom: 9, maxZoom: 18,
+  const [w, s, e, n] = [0, 1, 2, 3].map((k) => Math[k < 2 ? 'min' : 'max'](...regions.map((r) => r.bbox[k])));
+  const map = new maplibregl.Map({ container: 'map', style: style(regions), center: region.center, zoom: 11.6, minZoom: 9, maxZoom: 18,
     maxBounds: [[w - 0.25, s - 0.2], [e + 0.25, n + 0.2]], dragRotate: false, pitchWithRotate: false, attributionControl: false });
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
@@ -171,7 +175,7 @@ export async function createMap(region, { onPick, onChoose }) {
     },
     async draw(rides, chosen, fit) {
       await loaded;
-      for (const id of ['nature', 'areas', 'towns']) map.setPaintProperty(id, 'text-opacity', rides.length ? 0.55 : 1);
+      for (const id of ['nature', 'areas', 'towns']) for (const i of regions.keys()) map.setPaintProperty(`${id}-base${i}`, 'text-opacity', rides.length ? 0.55 : 1);
       map.getSource('others').setData({ type: 'FeatureCollection',
         features: rides.map((r, index) => feature(r.points, { index })).filter((f) => f.properties.index !== chosen) });
       const ride = rides[chosen];

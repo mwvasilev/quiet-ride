@@ -4,12 +4,12 @@ Plans easy bike rides on calm streets and trails, with a kid in tow or for a slo
 where to (or nowhere, for a loop), how long, and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
-Greater Victoria, BC, for now: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+It covers Greater Victoria and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 
 ## Your location stays on your phone
-There is no server. The road map downloads once and the ride is worked out on the phone, and so is the address search.
+There is no server. The road map for your region downloads once and the ride is worked out on the phone, and so is the address search.
 Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
 the phone so that it survives the page reloading, and is deleted when you end it or arrive.
 
@@ -26,7 +26,17 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/ride.js` | The riding screen |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
-| `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) and still assumes its address list |
+| `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
+
+## Regions
+The app uses the region the phone is in, or the one where you put the start or the destination. Until it knows, it uses the last one.
+Only that region's roads and places are downloaded: about 2 MB for Victoria and 9 MB for Vancouver, plus the parts of the map you look at.
+Rides stay within one region, and ferries are not used.
+
+| Region | Covers | Traffic counts |
+|---|---|---|
+| Greater Victoria | Sooke to Oak Bay, up to Swartz Bay | Victoria and Saanich |
+| Metro Vancouver | West Vancouver and Tsawwassen to Langley City and Pitt Meadows. Not Bowen Island, Fort Langley, Aldergrove or most of Maple Ridge | None yet, so all traffic there is estimated from the kind of road |
 
 ## How it decides
 Each stretch of road is one of four kinds:
@@ -41,7 +51,10 @@ Each stretch of road is one of four kinds:
 The results split these further by bike lane: path or trail, separated lane, painted lane (whatever the traffic beside it),
 quiet street, some traffic, and busy with no lane. A separated lane that OpenStreetMap draws as its own path counts as a path.
 
-Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the counts, that guess is
+Calm streets on a signed bike route cost a little less than the ones beside them, and back alleys cost more. (Victoria's file was made before
+these two were recorded, so they start there when it is next rebuilt.)
+
+Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the Victoria counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
 
 A traffic count is used only for the same kind of road as where it was taken, up to 350 m along the street.
@@ -71,6 +84,7 @@ Add the region to `tools/regions.json`, then:
     python3 tools/fetch_dem.py REGION dem.tif
     python3 tools/build_region.py REGION extract.osm.pbf dem.tif work
     tools/build_tiles.sh REGION work        # needs tippecanoe 2.79
+    python3 tools/build_addresses.py REGION NAR.zip   # street addresses, BC only; needs pyarrow
 
 and list it in `data/regions.json`. `--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
 
@@ -81,7 +95,7 @@ and list it in `data/regions.json`. `--calibrate` compares the traffic guess wit
 | Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades and one-person practices are left out, since many are run from home |
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
-| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich |
+| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Metro Vancouver list is the register alone |
 
 No Capital Regional District bike map data is used, because its terms don't allow it.
 

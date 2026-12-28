@@ -144,6 +144,10 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
          "elementary_school": "School", "recreational_trail_or_path": "Trail"}
 
 
+CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
+         "(Port )?Coquitlam|Port Moody|New Westminster|White Rock"
+
+
 def in_the_right_place(rows, pbf):
     """Leave out listings pinned more than 5 km from the street in their own address."""
     import osmium
@@ -190,7 +194,8 @@ def from_overture(release, box):
         tree, sort = (p["taxonomy"] or {}).get("hierarchy") or [""], p["basic_category"] or ""
         kind = next((KINDS[k] for k in (sort, *reversed(tree)) if k in KINDS), KEEP.get(tree[0]))
         name = re.sub(r"\s+", " ", p["names"]["primary"] or "").strip()
-        name = re.sub(r"(, (Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay))?,? (BC|B\.C\.|British Columbia)(,? Canada)?$", "", name)
+        name = re.sub(r",? (BC|B\.C\.?|British Columbia)(,? Canada)?\.?$", "", name)
+        name = re.sub(rf", ({CITIES})$", "", name)
         if not kind or DROP & {sort, *tree} or (p["confidence"] or 0) < 0.7 or len(name) > 60 \
                 or p["operating_status"] in ("permanently_closed", "temporarily_closed"):
             continue

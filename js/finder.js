@@ -1,7 +1,7 @@
 // Finds rides. Everything here runs on the phone; nothing about the ride is sent anywhere.
 import {
   AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, LANE_GAP, HOP, PAVED, GRAVEL, ROUGH, UNKNOWN,
-  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, isWalk, isBeside, isLink, isHeavy, isPath, isTrail,
+  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, isWalk, isBeside, isLink, isHeavy, isPath, isTrail, isRoute,
   streetName, shape, between, nearest, withStops,
 } from './graph.js';
 
@@ -27,6 +27,7 @@ const HILLS = [{ up: 4, steep: 0.2 }, { up: 25, steep: 2.5 }, { up: 60, steep: 7
 const SCENIC = [0, 0.4, 1.1];
 const GRAVEL_COST = [Infinity, 1.3, 1.05], TRAIL_GRAVEL_COST = 1.05;
 const NARROW_GATE = 150;
+const SIGNED = 0.92; // a calm street on a signed bike route is a little nicer than its neighbours: speed bumps, fewer cars, better crossings
 const HOP_COST = 150; // each one, so that a ride never strings them together along a busy road
 
 /** Gravel that counts towards the limit. A rail trail like the Galloping Goose does not: it is what these rides are for. */
@@ -56,6 +57,7 @@ export function price(g, prefs) {
     if (!allowed(g, d, prefs)) { cost[d] = Infinity; continue; }
     let each = t[calm(g, d)];
     if (bikeLane(g, d) === 1 && each > 1.2) each = 1 + (each - 1) * t.lane;
+    if (isRoute(g, d) && (calm(g, d) === QUIET || calm(g, d) === SOME)) each *= SIGNED;
     if (isBeside(g, d)) each += 0.12;
     const kind = surface(g, d);
     if (kind === GRAVEL && isTrail(g, d)) each *= TRAIL_GRAVEL_COST;
@@ -126,9 +128,14 @@ function passing(g, prices, before, after) {
  */
 export function search(g, prices, from, to = -1, used = null) {
   const n = g.lon.length, best = new Float64Array(n).fill(Infinity), via = new Int32Array(n).fill(-1);
-  const closed = new Uint8Array(n), heap = new Heap(), goal = to >= 0 ? [g.lon[to] / 1e5, g.lat[to] / 1e5] : null;
+  const closed = new Uint8Array(n), heap = new Heap();
+  const { lon, lat } = g, sx = g.kx / 1e5, sy = g.ky / 1e5;
   // Every metre costs at least 1, so straight-line distance never overstates what is left (0.99 covers rounding).
-  const left = (v) => (goal ? 0.99 * between(g, [g.lon[v] / 1e5, g.lat[v] / 1e5], goal) : 0);
+  const left = (v) => {
+    if (to < 0) return 0;
+    const x = (lon[v] - lon[to]) * sx, y = (lat[v] - lat[to]) * sy;
+    return 0.99 * Math.sqrt(x * x + y * y);
+  };
   best[from] = 0;
   heap.push(left(from), from);
   while (heap.keys.length) {
@@ -471,6 +478,45 @@ function variants(prefs) {
 // How far the nearest usable road or path may be, in metres. More at the end, since a lake or a big park is pinned in its middle.
 const START_REACH = 400, END_REACH = 1000;
 
+const POCKET = 3000; // metres of road and path
+
+/**
+ * Finds edges cut off from the rest by road types that are ruled out, such as the paths of a park with busy roads all round it,
+ * or a one-way street that only leads to a busy one. A ride that starts there can't leave, or can't come back, even when the
+ * next street over would do.
+ */
+function pockets(g, prefs) {
+  // Tarjan's algorithm: every point in a group can be reached from every other.
+  const n = g.lon.length, order = new Int32Array(n), low = new Int32Array(n), group = new Int32Array(n).fill(-1);
+  const next = g.start.slice(0, n), stack = [], trail = [], size = [];
+  let count = 0;
+  for (let first = 0; first < n; first++) {
+    if (order[first]) continue;
+    trail.push(first);
+    while (trail.length) {
+      const v = trail[trail.length - 1];
+      if (!order[v]) { order[v] = low[v] = ++count; stack.push(v); }
+      let deeper = false;
+      while (next[v] < g.start[v + 1]) {
+        const d = g.leaving[next[v]++], w = headOf(g, d);
+        if (group[w] >= 0 || !allowed(g, d, prefs)) continue;
+        if (!order[w]) { trail.push(w); deeper = true; break; }
+        low[v] = Math.min(low[v], order[w]);
+      }
+      if (deeper) continue;
+      trail.pop();
+      if (low[v] === order[v]) {
+        let w;
+        do { w = stack.pop(); group[w] = size.length; } while (w !== v);
+        size.push(0);
+      }
+      if (trail.length) low[trail[trail.length - 1]] = Math.min(low[trail[trail.length - 1]], low[v]);
+    }
+  }
+  for (let e = 0; e < g.a.length; e++) if (group[g.a[e]] === group[g.b[e]]) size[group[g.a[e]]] += g.len[e] / 10;
+  return (e) => group[g.a[e]] !== group[g.b[e]] || size[group[g.a[e]]] < POCKET;
+}
+
 /**
  * Up to three rides.
  *
@@ -487,11 +533,16 @@ export function findRides(network, ask) {
   const prefs = { ...DEFAULTS, ...ask.prefs }, bike = BIKES[ask.bike] || BIKES.regular;
   const points = ask.end ? [ask.start, ask.end] : [ask.start], spots = [];
   const narrowed = prefs.traffic === 2 || !prefs.busy || !prefs.lane || !prefs.some || !prefs.gravel;
+  const inPocket = pockets(network, prefs);
   for (const point of points) {
-    const spot = nearest(network, point, (e) => !isWalk(network, e * 2)
-      && (allowed(network, e * 2, prefs) || allowed(network, e * 2 + 1, prefs)));
-    const start = point === ask.start;
-    if (spot.distance > (start ? START_REACH : END_REACH)) return { problem: start ? 'start-far' : 'end-far' };
+    const usable = (e) => !isWalk(network, e * 2) && (allowed(network, e * 2, prefs) || allowed(network, e * 2 + 1, prefs));
+    const start = point === ask.start, reach = start ? START_REACH : END_REACH;
+    let spot = nearest(network, point, usable);
+    if (spot.distance <= reach && inPocket(spot.edge)) {
+      const open = nearest(network, point, (e) => usable(e) && !inPocket(e));
+      if (open.distance <= reach) spot = open;
+    }
+    if (spot.distance > reach) return { problem: start ? 'start-far' : 'end-far' };
     spots.push(spot);
   }
   const { graph: g, nodes } = withStops(network, spots);
