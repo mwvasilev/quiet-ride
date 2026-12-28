@@ -44,19 +44,12 @@ function save() {
 }
 
 function show() {
-  for (const name of ['traffic', 'hills', 'scenic', 'gravel']) {
-    const input = form.querySelector(`input[name=${name}][value="${choices[name]}"]`);
-    if (input) input.checked = true;
-  }
+  for (const name of ['traffic', 'hills', 'scenic', 'gravel']) form.elements[name].value = choices[name];
   if (choices.traffic === 2) choices.busy = false;
   for (const name of ['some', 'lane', 'busy', 'rough']) form.elements[name].checked = choices[name];
   $('bike').value = choices.bike;
-  $('types-now').textContent = [
-    choices.rough ? 'Rough trails too' : 'No rough trails',
-    ['no gravel', 'a little gravel', 'gravel is fine'][choices.gravel],
-  ].join(', ');
-  $('traffic-note').hidden = choices.traffic < 2;
-  $('traffic-note').textContent = choices.lane ? 'Except where there’s a bike lane, or for a few metres to cross' : 'Except for a few metres to cross';
+  $('lane-note').hidden = choices.traffic < 2;
+  $('busy-note').textContent = choices.traffic < 2 ? 'Only when there is no good way around' : 'Off with “No busy roads”, except a few metres to cross';
   $('trip').hidden = !spots.end;
   slider();
 }
@@ -64,11 +57,11 @@ function show() {
 // With somewhere to go, the ride is no longer than it needs to be until they ask. The far left of the slider goes back to that.
 function slider() {
   const s = $('slider'), time = choices.unit === 'time', direct = !!spots.end && !stretch;
-  const [low, high, step] = time ? [15, 360, 15] : [2, 80, 1];
+  const [low, high, step] = time ? [15, 360, 15] : [2, 80, 2];
   Object.assign(s, { min: spots.end ? low - step : low, max: high, step });
   s.value = direct ? s.min : time ? choices.minutes : choices.km;
   s.hidden = direct;
-  $('unit').textContent = direct ? 'Make it longer' : time ? 'Use distance' : 'Use time';
+  $('unit').textContent = direct ? 'Make it longer' : time ? 'Use km' : 'Use time';
   $('amount').textContent = direct ? 'Just get there' : time ? duration(choices.minutes) : `${choices.km} km`;
   s.setAttribute('aria-valuetext', $('amount').textContent);
 }
@@ -101,6 +94,19 @@ form.addEventListener('change', ({ target }) => {
   show();
   save();
 });
+
+function roadTypes(open) {
+  $('types').hidden = !open;
+  $('roads').setAttribute('aria-expanded', open);
+}
+$('roads').addEventListener('click', () => roadTypes($('types').hidden));
+
+// The sheet is only as tall as what is in it, so the map gets the rest.
+new ResizeObserver(() => {
+  if (form.hidden) return;
+  const extra = $('resume').hidden ? 0 : $('resume').offsetHeight + 12;
+  document.documentElement.style.setProperty('--plan', `${form.offsetHeight + extra}px`);
+}).observe(form);
 
 // ------------------------------------------------------------------ start and end
 
@@ -312,6 +318,7 @@ async function run() {
       answer.tooMuchGravel && 'More than a quarter of this is gravel. There was no way with less.',
     ].filter(Boolean).join(' '));
     form.hidden = true;
+    roadTypes(false);
     $('results').hidden = $('change').hidden = false;
     $('locate').hidden = true;
     $('sheet').scrollTop = 0;
@@ -341,7 +348,7 @@ function back(problem = '') {
   map.draw([], 0);
 }
 
-for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { value: id, textContent: bike.name }));
+for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { value: id, textContent: bike.short }));
 
 form.addEventListener('submit', (event) => { event.preventDefault(); seed = 1; run(); });
 $('change').addEventListener('click', () => back());

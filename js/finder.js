@@ -212,11 +212,11 @@ function withoutKnots(g, path, keep) {
  * (about 100 W from an easy rider, 250 W more from a motor), not measured on real rides.
  */
 export const BIKES = {
-  'electric-trailer': { name: 'Electric bike with a trailer', speed: 19, climb: 2 },
-  electric: { name: 'Electric bike', speed: 22, climb: 1.5 },
-  trailer: { name: 'Regular bike with a trailer', speed: 14, climb: 10 },
-  regular: { name: 'Regular bike', speed: 17, climb: 7 },
-  kid: { name: 'Kid riding along', speed: 10, climb: 10 },
+  'electric-trailer': { name: 'Electric bike with a trailer', short: 'E-bike + trailer', speed: 19, climb: 2 },
+  electric: { name: 'Electric bike', short: 'E-bike', speed: 22, climb: 1.5 },
+  trailer: { name: 'Regular bike with a trailer', short: 'Bike + trailer', speed: 14, climb: 10 },
+  regular: { name: 'Regular bike', short: 'Regular bike', speed: 17, climb: 7 },
+  kid: { name: 'Kid riding along', short: 'Kid riding too', speed: 10, climb: 10 },
 };
 const WALK_SPEED = 1.1; // metres a second pushing the bike
 const SIGNAL_SECONDS = 5, CROSSING_SECONDS = 8; // a junction with lights is often two or three signal points
