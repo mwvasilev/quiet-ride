@@ -1,7 +1,7 @@
 // Finds rides. Everything here runs on the phone; nothing about the ride is sent anywhere.
 import {
   AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, LANE_GAP, HOP, PAVED, GRAVEL, ROUGH, UNKNOWN,
-  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, isWalk, isBeside, isLink, isHeavy, isPath, isTrail,
+  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, canRide, isWalk, isBeside, isLink, isHeavy, isPath, isTrail,
   streetName, shape, between, nearest, withStops,
 } from './graph.js';
 
@@ -336,6 +336,21 @@ export const look = (g, d) => {
   if (level === AWAY) return 0;
   return lane === 1 ? 2 : level + 2;
 };
+
+/**
+ * Every street and path that can be ridden, one map feature for each kind of road, by its look(). Quiet streets come apart
+ * from the rest, because there are so many of them. A lane in one direction only counts as a lane.
+ */
+export function network(g) {
+  const kinds = [[], [], [], [], [], []];
+  for (let e = 0; e < g.a.length; e++) {
+    const ways = [e * 2, e * 2 + 1].filter((d) => canRide(g, d));
+    if (!ways.length || isWalk(g, ways[0]) || isLink(g, ways[0]) || surface(g, ways[0]) === ROUGH) continue;
+    kinds[Math.min(...ways.map((d) => look(g, d)))].push(shape(g, e * 2).map((p) => p.map((v) => Math.round(v * 1e5) / 1e5)));
+  }
+  const features = kinds.map((coordinates, level) => ({ type: 'Feature', properties: { level }, geometry: { type: 'MultiLineString', coordinates } }));
+  return { streets: [features[3]], rest: features.filter((_, level) => level !== 3) };
+}
 
 /** The ride as one line of [lon, lat], and as pieces of one look each for drawing. */
 export function line(g, path) {
