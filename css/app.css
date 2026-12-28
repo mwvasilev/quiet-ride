@@ -3,7 +3,9 @@
 :root{color-scheme:light;--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23566b66' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");--ink:#14302b;--soft:#566b66;--line:#dfe5e1;--fill:#eef2ee;--sign:#0f5c46;--paper:#fff;
  --calm:#12805f;--some:#f2b01e;--lane:#d6452b;--busy:#d6452b;--gravel:#8a5a2b;--sheet:56%}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden}
+/* The body is fixed so that nothing a phone does to scroll the page, such as making room for its keyboard, can move the app. */
+html{height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;margin:0;overflow:hidden;overscroll-behavior:none}
 body{font:16px/1.4 Figtree,system-ui,sans-serif;color:var(--ink);background:#f1f1ea}
 [hidden]{display:none!important}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
@@ -12,7 +14,7 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid #f2b01e;outline-offset:2px}
 
 #map{position:absolute;inset:0 0 calc(var(--sheet) - 16px) 0}
-#sheet{position:absolute;inset:auto 0 var(--covered,0px) 0;height:var(--sheet);background:var(--paper);border-radius:18px 18px 0 0;
+#sheet{position:absolute;inset:auto 0 0 0;height:var(--sheet);background:var(--paper);border-radius:18px 18px 0 0;
  box-shadow:0 -2px 16px rgb(20 48 43/.16);overflow-y:auto;overscroll-behavior:contain;padding:14px 16px calc(12px + env(safe-area-inset-bottom))}
 #locate{position:absolute;right:12px;bottom:calc(var(--sheet) + 12px);width:44px;height:44px;border:0;border-radius:50%;background:var(--paper);
  box-shadow:0 1px 6px rgb(20 48 43/.3);display:grid;place-items:center;padding:0}
@@ -150,17 +152,21 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 }
 /* A phone on its side. An open keyboard also makes the page short, so an upright phone must not match: hence min-width. */
 @media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}}
-/* With the keyboard open there is little room, so the sheet grows and leaves a strip of map. */
 @media(max-width:759px){
  /* As tall as the settings need, and never more than most of the screen. js/app.js measures --plan. */
  body:has(#plan:not([hidden])){--sheet:min(calc(var(--plan,300px) + 10px),80%)}
  #sheet:has(#plan:not([hidden])){padding-top:10px}
  body.picking:has(#plan){--sheet:76px}
 }
-@media(max-width:559px) and (max-height:480px){
- body.typing:has(#plan){--sheet:calc(100% - 84px)}
- .typing .go{display:none}
- .typing .field ul{max-height:calc(100vh - 210px)}
+/* While an address is typed, the two boxes sit at the top of the screen with the map below. An iPhone scrolls the page to
+   reach a box that its keyboard would cover, so the box has to be out of the keyboard's way before it opens.
+   --pan and --seen (js/app.js) are how far the phone has shifted the view, and how much of it shows. */
+@media(max-width:759px){
+ body.typing:has(#plan){--sheet:16px} /* the map runs 16px under the sheet, so this is none */
+ .typing #sheet:has(#plan){inset:var(--pan,0px) 0 auto 0;height:auto;overflow:visible;border-radius:0 0 18px 18px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;box-shadow:0 2px 16px rgb(20 48 43/.2)}
+ .typing #plan>:not(h1,.ends),.typing #resume,.typing #locate{display:none}
+ .typing .field ul{max-height:min(320px,calc(var(--seen,100vh) - 124px))}
+ .typing .maplibregl-ctrl-top-right{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 

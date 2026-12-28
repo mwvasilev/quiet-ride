@@ -103,7 +103,7 @@ $('roads').addEventListener('click', () => roadTypes($('types').hidden));
 
 // The sheet is only as tall as what is in it, so the map gets the rest.
 new ResizeObserver(() => {
-  if (form.hidden) return;
+  if (!form.offsetHeight || document.body.classList.contains('typing')) return;
   const extra = $('resume').hidden ? 0 : $('resume').offsetHeight + 12;
   document.documentElement.style.setProperty('--plan', `${form.offsetHeight + extra}px`);
 }).observe(form);
@@ -220,9 +220,20 @@ for (const which of ['start', 'end']) {
   for (const type of ['pointerup', 'pointercancel']) {
     window.addEventListener(type, () => { if (pressing) setTimeout(() => { pressing = false; if (document.activeElement !== input) settle(); }, 350); });
   }
+  // An iPhone works out how far to shift the page from where the box is when it gets the focus, so move the box up first.
+  let touched = null;
+  input.addEventListener('touchstart', (event) => { touched = event.touches[0]; }, { passive: true });
+  input.addEventListener('touchend', (event) => {
+    const up = event.changedTouches[0];
+    if (document.activeElement === input || !touched || Math.hypot(up.clientX - touched.clientX, up.clientY - touched.clientY) > 10) return;
+    event.preventDefault();
+    document.body.classList.add('typing');
+    input.focus({ preventScroll: true });
+  });
   input.addEventListener('focus', () => {
     document.body.classList.add('typing');
     $('sheet').scrollTop = 0;
+    steady();
     input.select();
     suggest();
   });
@@ -241,8 +252,8 @@ for (const which of ['start', 'end']) {
   });
   // Text that was never matched to a place would be ignored silently, so take the best match or put back what is really set.
   const settle = () => {
-    if (list.hidden) return;
     document.body.classList.remove('typing');
+    if (list.hidden) return;
     const changed = input.value !== (spots[which]?.name || '');
     close();
     if (changed && rows[active] && !rows[active].act) return choose(active);
@@ -254,11 +265,21 @@ for (const which of ['start', 'end']) {
   input.addEventListener('blur', () => { if (!pressing) settle(); });
 }
 
-// Some phones lay the keyboard over the page instead of shrinking it. Lift the sheet clear of it.
-window.visualViewport?.addEventListener('resize', () => {
-  const v = window.visualViewport, covered = v.scale > 1.01 ? 0 : Math.max(0, innerHeight - v.height - v.offsetTop);
-  document.documentElement.style.setProperty('--covered', `${covered > 80 ? Math.round(covered) : 0}px`);
-});
+// Undo any scrolling a phone does for its keyboard, and follow what is left of it.
+function steady() {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  document.body.scrollTop = 0;
+  const v = window.visualViewport;
+  if (!v || v.scale > 1.01) return; // zoomed in by hand
+  document.documentElement.style.setProperty('--pan', `${Math.round(v.offsetTop)}px`);
+  document.documentElement.style.setProperty('--seen', `${Math.round(v.height)}px`);
+}
+for (const type of ['resize', 'scroll']) {
+  window.visualViewport?.addEventListener(type, steady);
+  window.addEventListener(type, steady);
+}
+// A tap on the map puts the search away.
+$('map').addEventListener('pointerdown', () => { if (document.body.classList.contains('typing')) document.activeElement.blur(); }, true);
 
 // ------------------------------------------------------------------ finding
 
