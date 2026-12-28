@@ -43,6 +43,11 @@ The map joins the first two as "calm", to keep it readable.
 Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
 
+A traffic count is used only for the same kind of road as where it was taken, up to 350 m along the street.
+"No busy roads" still allows a painted bike lane (switch it off under Road types), a break of up to 40 m in a lane,
+and up to 50 m along a busy road between two side streets, which is much like crossing it. These show in Heads up.
+
+Trips show three ways where they exist: the nearby choices first, then the same choice with the streets already used made dearer.
 Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
 Ride times come from typical weights and power, not from measured rides.

@@ -1,6 +1,6 @@
 // Finds rides. Everything here runs on the phone; nothing about the ride is sent anywhere.
 import {
-  AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, PAVED, GRAVEL, ROUGH, UNKNOWN,
+  AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, LANE_GAP, HOP, PAVED, GRAVEL, ROUGH, UNKNOWN,
   tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, isWalk, isBeside, isLink, isHeavy, isPath,
   streetName, shape, between, nearest, withStops,
 } from './graph.js';
@@ -11,7 +11,7 @@ import {
 // to "matters most". Road types are allowed or not:
 //   some     streets with some traffic
 //   lane     busy roads with a painted bike lane
-//   busy     busy roads with no bike lane
+//   busy     busy roads with no bike lane; never when traffic is 2, apart from the short bits in graph.js
 //   rough    dirt, single track and rough forest roads
 //   gravel   0 none, 1 some (GRAVEL_SHARE of a ride at most), 2 any amount
 
@@ -27,6 +27,9 @@ const HILLS = [{ up: 4, steep: 0.2 }, { up: 25, steep: 2.5 }, { up: 60, steep: 7
 const SCENIC = [0, 0.4, 1.1];
 const GRAVEL_COST = [Infinity, 1.3, 1.05];
 const NARROW_GATE = 150;
+const HOP_COST = 150; // each one, so that a ride never strings them together along a busy road
+
+const bareBusy = (prefs) => prefs.busy && prefs.traffic < 2;
 
 /** Is this directed edge one of the road types the rider has said yes to? */
 export function allowed(g, d, prefs) {
@@ -35,7 +38,10 @@ export function allowed(g, d, prefs) {
   if (kind === GRAVEL && !prefs.gravel) return false;
   if (kind === UNKNOWN && !prefs.gravel && isPath(g, d)) return false; // it may well be gravel
   if (level === SOME && !prefs.some) return false;
-  if (level === BUSY) return prefs.traffic < 2 && (bikeLane(g, d) === 1 ? prefs.lane : prefs.busy);
+  if (level === BUSY) {
+    if (bikeLane(g, d) === 1) return prefs.lane;
+    return bareBusy(prefs) || g.gap[d >> 1] === HOP || (prefs.lane && g.gap[d >> 1] === LANE_GAP);
+  }
   return true;
 }
 
@@ -55,7 +61,8 @@ export function price(g, prefs) {
     each *= 1 + s * (1 - g.scenic[d >> 1] / 255);
     if (isWalk(g, d)) each *= 6;
     if (isLink(g, d)) each *= 1.5;
-    cost[d] = metres(g, d) * each + climb(g, d) * h.up + steep(g, d) * h.steep * (steepest(g, d) / 7) ** 2;
+    const hop = g.gap[d >> 1] === HOP && !bareBusy(prefs) && !bikeLane(g, d) ? HOP_COST : 0;
+    cost[d] = hop + metres(g, d) * each + climb(g, d) * h.up + steep(g, d) * h.steep * (steepest(g, d) / 7) ** 2;
   }
   return { cost, crossMarked: t.crossMarked, crossBare: t.crossBare };
 }
@@ -156,12 +163,12 @@ function trace(g, via, from, to) {
 const route = (g, prices, from, to, used) => (from === to ? [] : trace(g, search(g, prices, from, to, used).via, from, to));
 
 /** Go through several nodes in turn, avoiding streets already ridden. */
-function chain(g, prices, stops, repeat = 3) {
-  const used = new Map(), path = [];
+function chain(g, prices, stops, repeat = 3, dearer = null) {
+  const used = new Map(dearer), path = [];
   for (let i = 1; i < stops.length; i++) {
     const leg = route(g, prices, stops[i - 1], stops[i], used);
     if (!leg) return null;
-    for (const d of leg) used.set(d >> 1, repeat);
+    for (const d of leg) used.set(d >> 1, repeat * (dearer?.get(d >> 1) || 1));
     path.push(...leg);
   }
   return path;
@@ -470,6 +477,18 @@ export function findRides(network, ask) {
         if (path) candidates.push({ path, off: 0 });
       }
       shortest = Math.min(...candidates.map((c) => length(c.path)));
+      // The choices often agree on one way. To have something to compare, make the streets used so far dearer and look again.
+      if (!target && candidates.length) {
+        const dearer = new Map(), most = 1.5 * Math.min(...candidates.map((c) => distance(c.path)));
+        const avoid = (path) => { for (const d of new Set(path.map((x) => x >> 1))) dearer.set(d, Math.min(4, (dearer.get(d) || 1) * 1.35)); };
+        for (const c of candidates) avoid(c.path);
+        for (let i = 0; i < 6; i++) {
+          const path = ask.back ? chain(g, prices, [from, end, from], 2.2, dearer) : route(g, prices, from, end, dearer);
+          if (!path) break;
+          avoid(path);
+          if (distance(path) <= most) candidates.push({ path: ask.back ? path : withoutKnots(g, path, -1), off: 0 });
+        }
+      }
     }
     const tooShort = !!target && shortest > target * 1.05;
     if (target && !tooShort) {
@@ -525,6 +544,12 @@ export function findRides(network, ask) {
       if (chosen.length === 3) break;
       if (chosen.includes(ride) || (chosen.length && target && ride.score > chosen[0].score * 1.6)) continue;
       if (chosen.every((c) => overlap(g, c, ride) < most) && (!chosen.length || worthShowing(chosen, ride, target))) chosen.push(ride);
+    }
+  }
+  // Still fewer than three: a plainly different way is worth seeing even when it is not better at anything.
+  for (const most of [0.6, 0.75, 0.85]) {
+    for (const ride of rides) {
+      if (chosen.length < 3 && !chosen.includes(ride) && ride.score < chosen[0].score * 1.7 && chosen.every((c) => overlap(g, c, ride) < most)) chosen.push(ride);
     }
   }
   return { rides: label(chosen), graph: g, tooShort, tooMuchGravel };

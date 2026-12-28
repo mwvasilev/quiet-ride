@@ -43,7 +43,7 @@ function style(region) {
       labels('areas', ['in', 'w', 2, 3], 13.5, '#566b66', { 'text-padding': 8 }),
       labels('towns', ['<=', 'w', 1], 17, '#14302b'),
       // The ride goes over the place names, whose outlines would otherwise break it up.
-      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8fa39c', 'line-width': 2.5 } },
+      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#6f867e', 'line-width': 3 } },
       { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } },
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['match', ['get', 'level'], 0, LEVELS[0].color, 1, LEVELS[1].color, LEVELS[2].color], 'line-width': 5 } },
@@ -81,9 +81,10 @@ export async function createMap(region, { onPick, onChoose }) {
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
   const pins = {};
-  let popup, moved = null, rider = null; // moved is set while riding
+  let popup, picked = null, moved = null, rider = null; // moved is set while riding
   map.on('movestart', (event) => { if (moved && event.originalEvent) moved(); });
   map.on('click', (event) => {
+    if (picked) return picked([event.lngLat.lng, event.lngLat.lat]);
     if (moved) return;
     const other = map.getLayer('others') && map.queryRenderedFeatures([[event.point.x - 12, event.point.y - 12], [event.point.x + 12, event.point.y + 12]], { layers: ['others'] })[0];
     if (other) return onChoose(other.properties.index);
@@ -108,7 +109,13 @@ export async function createMap(region, { onPick, onChoose }) {
       const element = Object.assign(document.createElement('div'), { className: `pin ${which}` });
       pins[which] = new maplibregl.Marker({ element }).setLngLat(at).addTo(map);
     },
-    go: (at, zoom = 14) => map.easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom) }),
+    /** Hand the next taps to a function instead of asking what the spot is for; null goes back to asking. */
+    picking(onPicked) {
+      picked = onPicked;
+      popup?.remove();
+      map.resize();
+    },
+    go: (at, zoom = 14) => map.resize().easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom) }),
     bearing: () => map.getBearing(),
     /** Start riding, with a function to call when the rider moves the map by hand, or stop with null. */
     riding(onMoved) {
@@ -152,6 +159,7 @@ export async function createMap(region, { onPick, onChoose }) {
       if (fit && ride) this.fit(rides.flatMap((r) => r.points));
     },
     fit(points, most = 16) {
+      map.resize(); // the sheet may just have changed height
       const box = new maplibregl.LngLatBounds(points[0], points[0]);
       points.forEach((p) => box.extend(p));
       map.fitBounds(box, { padding: { top: 64, bottom: 44, left: 40, right: 40 }, maxZoom: most, duration: 500 });
