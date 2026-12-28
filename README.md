@@ -1,0 +1,64 @@
+# Quiet ride
+
+Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
+where to (or nowhere, for a loop), how long, and how much you mind traffic, hills and dull scenery. It shows up to three
+rides with their trade-offs, and saves one as a GPX file to follow in another app.
+
+Greater Victoria, BC, for now: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+
+**It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
+
+## Your location stays on your phone
+There is no server. The road map downloads once and the ride is worked out on the phone, and so is the address search.
+Your start is not saved, logged, sent or put in a link. The only place it goes is the GPX file you choose to download.
+
+## Run it
+No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python3 -m http.server` can't serve the map file.)
+`npm test` checks the ride finder against the real map (Node 22 or newer, nothing to install).
+
+| File | What it does |
+|---|---|
+| `js/finder.js` | Chooses rides. The costs, defaults, bike speeds and gravel limit are at the top of their sections |
+| `js/graph.js` | Reads the road file |
+| `js/worker.js` | Runs the finder off the main thread |
+| `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
+| `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) and still assumes its address list |
+
+## How it decides
+Each stretch of road is one of four kinds:
+
+| Kind | Means |
+|---|---|
+| Away from cars | A path or trail, or a bike lane physically separated from traffic |
+| Quiet street | Up to 1,500 vehicles a day |
+| Some traffic | 1,500 to 4,000 |
+| Busy road | Over 4,000, shown apart when it has a painted bike lane |
+
+Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the counts, that guess is
+right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
+
+Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
+Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
+Ride times come from typical weights and power, not from measured rides.
+
+## Rebuild the data, or add a region
+Add the region to `tools/regions.json`, then:
+
+    pip install osmium shapely scipy rasterio pyproj numpy
+    python3 tools/fetch_dem.py REGION dem.tif
+    python3 tools/build_region.py REGION extract.osm.pbf dem.tif work
+    tools/build_tiles.sh REGION work        # needs tippecanoe 2.79
+
+and list it in `data/regions.json`. `--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
+
+## Sources
+| What | Source |
+|---|---|
+| Roads, trails, lanes, surfaces, places, map | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, extract of 21 December 2026. `data/*.graph.gz`, `*.places.json` and `*.pmtiles` are derived from it and available under the same licence |
+| Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
+| Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
+| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich |
+
+No Capital Regional District bike map data is used, because its terms don't allow it.
+
+Code used: [MapLibre GL JS](https://maplibre.org) 6.23.1 and [PMTiles](https://github.com/protomaps/pmtiles) 4.5.0 (both BSD-3-Clause), Figtree (OFL-1.1).

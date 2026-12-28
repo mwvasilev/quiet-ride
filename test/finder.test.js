@@ -1,0 +1,128 @@
+// Runs the ride finder on the real map. The places used here are public ones.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import * as net from '../js/graph.js';
+import { findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
+import { placeSearch, titleFor } from '../js/places.js';
+import { toGpx } from '../js/gpx.js';
+
+const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/victoria.graph.gz', import.meta.url)));
+const g = net.decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+const PARK = [-123.364, 48.4125], SQUARE = [-123.3653, 48.4284], UVIC = [-123.3117, 48.4634], SIDNEY = [-123.394, 48.65];
+const ask = (more, prefs) => findRides(g, { start: PARK, bike: 'electric-trailer', ...more, prefs });
+
+function check(answer, { loop = false } = {}) {
+  assert.ok(answer.rides?.length, `no rides: ${answer.problem}`);
+  for (const r of answer.rides) {
+    for (let i = 1; i < r.path.length; i++) assert.equal(net.headOf(answer.graph, r.path[i - 1]), net.tail(answer.graph, r.path[i]), 'gap in the ride');
+    for (const d of r.path) assert.ok(answer.graph.way[d >> 1] & (d & 1 ? 2 : 1), 'wrong way up a one-way street');
+    if (loop) assert.equal(net.tail(answer.graph, r.path[0]), net.headOf(answer.graph, r.path.at(-1)), 'loop does not close');
+    const { points } = line(answer.graph, r.path);
+    const drawn = points.slice(1).reduce((sum, p, i) => sum + net.between(g, p, points[i]), 0);
+    assert.ok(Math.abs(drawn / r.metres - 1) < 0.02, `drawn ${drawn} but measured ${r.metres}`);
+    assert.ok(Math.abs(r.by.reduce((a, b) => a + b) - r.metres) < 1);
+    assert.equal(r.rough, 0, 'rough trail without asking');
+  }
+  return answer.rides;
+}
+
+test('loops come back to the start at about the length asked for', () => {
+  for (const minutes of [45, 150]) for (const r of check(ask({ minutes }), { loop: true })) assert.ok(Math.abs(r.seconds / 60 / minutes - 1) <= 0.121);
+  for (const r of check(ask({ km: 40 }), { loop: true })) assert.ok(Math.abs(r.metres / 40000 - 1) <= 0.121);
+});
+
+test('the usual ride is mostly calm and does not repeat itself much', () => {
+  const [best] = check(ask({ minutes: 150 }), { loop: true });
+  assert.ok((best.by[0] + best.by[1]) / best.metres > 0.8);
+  assert.ok(best.repeated / best.metres < 0.12);
+});
+
+test('no busy roads means none', () => {
+  for (const r of check(ask({ km: 20 }, { traffic: 2 }), { loop: true })) assert.equal(r.by[net.BUSY], 0);
+  for (const r of check(ask({ start: SQUARE, end: UVIC }, { traffic: 2 }))) assert.equal(r.by[net.BUSY], 0);
+});
+
+test('road types that are off are never used', () => {
+  for (const r of check(ask({ km: 25 }, { busy: false }), { loop: true })) assert.ok(Math.abs(r.by[net.BUSY] - r.busyLane) < 0.01);
+  for (const r of check(ask({ km: 25 }, { gravel: 0 }), { loop: true })) assert.equal(r.gravel + r.unknownPath, 0);
+  const none = ask({ start: SQUARE, end: UVIC }, { some: false, traffic: 2, gravel: 0 });
+  if (!none.problem) for (const r of none.rides) assert.equal(r.by[net.SOME] + r.by[net.BUSY], 0);
+});
+
+test('gravel stays under its share, or the answer says it could not', () => {
+  for (const start of [PARK, [-123.4186, 48.4905]]) {
+    const answer = ask({ start, km: 20 });
+    if (!answer.tooMuchGravel) for (const r of check(answer, { loop: true })) assert.ok(r.gravel / r.metres <= GRAVEL_SHARE);
+  }
+});
+
+test('gravel is always called out', () => {
+  const [r] = check(ask({ start: UVIC, end: SIDNEY }, { gravel: 2 }));
+  assert.ok(r.gravel > 500);
+  const noted = r.notes.filter((n) => n.kind === 'gravel').reduce((sum, n) => sum + n.metres, 0);
+  assert.ok(noted > 0.95 * r.gravel, `${noted} of ${r.gravel}`);
+});
+
+test('there and back, with and without a set time', () => {
+  check(ask({ start: SQUARE, end: UVIC, back: true }), { loop: true });
+  for (const r of check(ask({ start: SQUARE, end: UVIC, back: true, minutes: 120 }), { loop: true })) assert.ok(Math.abs(r.off) <= 0.121);
+  for (const r of check(ask({ start: SQUARE, end: UVIC, minutes: 90 }))) assert.ok(Math.abs(r.off) <= 0.121);
+});
+
+test('says so when there is not enough time, or no way at all', () => {
+  assert.equal(ask({ end: SIDNEY, minutes: 30 }).tooShort, true);
+  assert.equal(ask({ end: PARK }).problem, 'same-place');
+  assert.equal(ask({ start: [-123.25, 48.33], km: 10 }).problem, 'start-far');
+});
+
+test('hills cost a regular bike more time than an electric one', () => {
+  const minutes = (bike) => ask({ start: SQUARE, end: UVIC, bike }).rides[0].seconds / 60;
+  assert.ok(minutes('electric-trailer') < minutes('trailer'));
+  assert.ok(BIKES.trailer.climb > BIKES['electric-trailer'].climb);
+});
+
+test('asking for flat gives less climbing', () => {
+  const up = (hills) => ask({ start: SQUARE, end: UVIC }, { hills }).rides[0].up;
+  assert.ok(up(2) <= up(0));
+});
+
+test('stops split a road without changing it, even two on one road', () => {
+  const e = net.nearest(g, [-123.3, 48.46]).edge, middle = g.geomAt[e];
+  const { graph, nodes } = net.withStops(g, [{ edge: e, index: middle, t: 0.7 }, { edge: e, index: middle, t: 0.2 }]);
+  const pieces = graph.a.length - g.a.length;
+  assert.equal(pieces, 3);
+  assert.ok(Math.abs(graph.len.slice(g.a.length).reduce((a, b) => a + b) - g.len[e]) <= 2);
+  assert.equal(graph.a[g.a.length], g.a[e]);
+  assert.equal(graph.b[graph.b.length - 1], g.b[e]);
+  assert.notEqual(nodes[0], nodes[1]);
+  const { best } = search(graph, price(graph, { ...DEFAULTS, gravel: 2, rough: true }), nodes[1], nodes[0]);
+  assert.ok(best[nodes[0]] < Infinity);
+});
+
+test('heights are believable', () => {
+  const at = (p) => g.height[net.headOf(g, net.nearest(g, p).edge * 2)] / 10;
+  assert.ok(at([-123.3703, 48.42]) < 15); // the Inner Harbour
+  assert.ok(at([-123.325, 48.457]) > 80); // Mount Tolmie
+});
+
+test('search finds places and addresses', () => {
+  const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/victoria.${name}.json`, import.meta.url)));
+  const find = placeSearch(read('places'), read('addresses'));
+  assert.match(find('willows be')[0].name, /Willows Beach/);
+  assert.match(find('3 centennial')[0].name, /^3 Centennial Sq/);
+  assert.deepEqual(find('zzzzqq'), []);
+});
+
+test('GPX is well formed and escaped', () => {
+  const file = toGpx('A & <b>', [[-123.36, 48.41], [-123.35, 48.42]]);
+  assert.match(file, /<trkpt lat="48.41000" lon="-123.36000"\/>/);
+  assert.ok(!file.includes('<b>'));
+});
+
+test('a trail that is also mapped as a park is named once', () => {
+  const ride = { trails: new Map([['Galloping Goose Regional Trail', 5000]]) }, spot = [-123.45, 48.45];
+  const places = [['Galloping Goose Regional Trail', 'Park', ...spot, 40], ['Thetis Lake Park', 'Park', ...spot, 90]];
+  assert.equal(titleFor(ride, [spot], places, { start: PARK, loop: true }), 'Loop by Galloping Goose trail and Thetis Lake Park');
+});

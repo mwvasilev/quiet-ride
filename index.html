@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quiet ride</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Plan an easy bike ride on calm streets and trails, by destination, time or distance.">
+<meta name="theme-color" content="#0f5c46">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<button id="locate" type="button" aria-label="Show where I am">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+</button>
+
+<main id="sheet">
+  <form id="plan" autocomplete="off">
+    <h1 class="sr">Quiet ride</h1>
+    <div class="ends">
+      <div class="field">
+        <label for="start">From</label>
+        <input id="start" type="text" enterkeyhint="search" placeholder="Where I am" role="combobox" aria-expanded="false" aria-controls="start-list" aria-autocomplete="list">
+        <button type="button" class="clear" data-for="start" aria-label="Use where I am" hidden>×</button>
+        <ul id="start-list" role="listbox" hidden></ul>
+      </div>
+      <div class="field">
+        <label for="end">To</label>
+        <input id="end" type="text" enterkeyhint="search" placeholder="Nowhere, just a loop" role="combobox" aria-expanded="false" aria-controls="end-list" aria-autocomplete="list">
+        <button type="button" class="clear" data-for="end" aria-label="Make it a loop" hidden>×</button>
+        <ul id="end-list" role="listbox" hidden></ul>
+      </div>
+    </div>
+    <p id="where" class="hint" role="status"></p>
+
+    <fieldset id="trip" class="seg" hidden>
+      <legend>Trip</legend>
+      <label><input type="radio" name="trip" value="one" checked><span>One way</span></label>
+      <label><input type="radio" name="trip" value="back"><span>There and back</span></label>
+    </fieldset>
+
+    <fieldset class="long">
+      <legend>How long</legend>
+      <div class="amount"><output id="amount" for="slider">1 hour</output>
+        <div class="seg small" id="unit">
+          <label><input type="radio" name="unit" value="time" checked><span>Time</span></label>
+          <label><input type="radio" name="unit" value="km"><span>Distance</span></label>
+        </div>
+      </div>
+      <input id="slider" type="range" aria-label="How long">
+      <label class="pace">On <select id="bike"></select></label>
+    </fieldset>
+
+    <fieldset class="seg" id="traffic"><legend>Traffic</legend>
+      <label><input type="radio" name="traffic" value="0"><span>Some is fine</span></label>
+      <label><input type="radio" name="traffic" value="1"><span>Mostly quiet</span></label>
+      <label><input type="radio" name="traffic" value="2"><span>No busy roads</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>Hills</legend>
+      <label><input type="radio" name="hills" value="0"><span>Bring them</span></label>
+      <label><input type="radio" name="hills" value="1"><span>Gentle</span></label>
+      <label><input type="radio" name="hills" value="2"><span>Very flat</span></label>
+    </fieldset>
+    <fieldset class="seg"><legend>Scenery</legend>
+      <label><input type="radio" name="scenic" value="0"><span>Not fussed</span></label>
+      <label><input type="radio" name="scenic" value="1"><span>Nice to have</span></label>
+      <label><input type="radio" name="scenic" value="2"><span>Go out of the way</span></label>
+    </fieldset>
+
+    <details id="types">
+      <summary><span>Road types</span><span id="types-now"></span></summary>
+      <label class="switch"><span>Streets with some traffic</span><input type="checkbox" name="some"></label>
+      <label class="switch"><span>Busy roads with a painted bike lane</span><input type="checkbox" name="lane"></label>
+      <label class="switch"><span>Busy roads with no bike lane<small>Only when there is no good way around</small></span><input type="checkbox" name="busy"></label>
+      <label class="switch"><span>Rough trails and single track<small>Not for a trailer. Check that bikes are allowed</small></span><input type="checkbox" name="rough"></label>
+      <fieldset class="seg"><legend>Gravel</legend>
+        <label><input type="radio" name="gravel" value="0"><span>None</span></label>
+        <label><input type="radio" name="gravel" value="1"><span>Up to a quarter</span></label>
+        <label><input type="radio" name="gravel" value="2"><span>Any</span></label>
+      </fieldset>
+      <p class="hint">Paths, separated bike lanes and quiet streets are always used. Stairs never are.</p>
+    </details>
+
+    <div class="go"><button type="submit" class="main" id="find">Find rides</button></div>
+  </form>
+
+  <section id="results" hidden aria-live="polite">
+    <div class="bar">
+      <button type="button" id="change">Change ride</button>
+      <button type="button" id="more">Other ideas</button>
+    </div>
+    <p id="message" hidden></p>
+    <div id="cards" role="radiogroup" aria-label="Rides"></div>
+    <div id="detail"></div>
+  </section>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
