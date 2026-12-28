@@ -137,3 +137,33 @@ export function follow({ points, steps }, along = 0) {
     },
   };
 }
+
+const AGREE = 45;  // degrees; a GPS heading this close to the ride's own is taken as riding along it
+const PICKED = 30; // degrees the phone has to turn at a stop before the map turns with it
+const WOBBLE = 6;  // degrees of compass wobble to ignore
+
+/**
+ * Works out which way the rider faces, in degrees from north, or null when nothing says.
+ * GPS knows only while moving. At a stop the last direction holds, until the phone itself is clearly turned:
+ * a compass on a handlebar can be well off, so it is not trusted for small changes.
+ */
+export function facing() {
+  let held = null, atStop = null, turned = false, last = null;
+  return (fix, now, compass) => {
+    if (fix.speed > MOVING && Number.isFinite(fix.heading)) {
+      held = now.on && Math.abs(swing(fix.heading, now.course)) < AGREE ? now.course : fix.heading;
+      atStop = null;
+      turned = false;
+      return (last = held);
+    }
+    if (compass !== null) {
+      atStop ??= compass;
+      if (held !== null && Math.abs(swing(atStop, compass)) > PICKED) turned = true;
+      if (held === null || turned) {
+        if (last === null || Math.abs(swing(last, compass)) > WOBBLE) last = compass;
+        return last;
+      }
+    }
+    return held ?? (now.on ? now.course : null);
+  };
+}

@@ -501,6 +501,7 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
   });
   ride = rideScreen({ map, distance, duration,
     voice: { get: () => choices.voice, set: (on) => { choices.voice = on; save(); } },
+    north: { get: () => !!choices.north, set: (on) => { choices.north = on; save(); } },
     onEnd: () => (rides.length ? pick(chosen, true) : map.draw([], 0)) });
   const unfinished = ride.unfinished();
   if (unfinished) {

@@ -22,11 +22,14 @@
   <div id="turn"><svg id="turn-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><div><b id="turn-far"></b><span id="turn-what"></span></div></div>
   <div id="ride-bar">
     <button id="centre" type="button" hidden>Centre on me</button>
+    <button id="up" type="button" aria-label="Which way is up"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="needle"><path class="n" d="M12 2l4.5 10h-9z"/><path class="s" d="M12 22l4.5-10h-9z"/></g></svg><span id="up-what"></span></button>
     <p id="screen-off" hidden>This browser can’t keep the screen on. For the ride, set Auto-Lock to Never in Settings, Display &amp; Brightness.</p>
-    <div><b id="left"></b><span>to go</span></div>
-    <div><b id="left-time"></b><span>about</span></div>
-    <button id="voice" type="button" aria-label="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
-    <button id="end-ride" type="button">End</button>
+    <div class="now">
+      <div><b id="left"></b><span>to go</span></div>
+      <div><b id="left-time"></b><span>about</span></div>
+      <button id="voice" type="button" aria-label="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+      <button id="end-ride" type="button">End</button>
+    </div>
   </div>
 </section>
 

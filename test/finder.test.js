@@ -6,7 +6,7 @@ import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
 import { placeSearch, titleFor } from '../js/places.js';
-import { directions, follow, say, swing } from '../js/turns.js';
+import { directions, facing, follow, say, swing } from '../js/turns.js';
 import { toGpx } from '../js/gpx.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/victoria.graph.gz', import.meta.url)));
@@ -284,4 +284,19 @@ test('a time that is too short says so and gives the direct ways', () => {
   const answer = ask({ end: THETIS, minutes: 30 });
   assert.equal(answer.tooShort, true);
   assert.ok(check(answer)[0].seconds > 30 * 60);
+});
+
+test('the rider faces the way they go, and a stop does not spin them', () => {
+  const on = { on: true, course: 90 }, off = { on: false, course: 90 }, stopped = { speed: 0, heading: null };
+  const face = facing();
+  assert.equal(face(stopped, off, null), null);
+  assert.equal(face(stopped, on, null), 90);
+  assert.equal(face(stopped, on, 200), 200, 'before moving, the compass says');
+  assert.equal(face(stopped, on, 203), 200, 'wobble');
+  assert.equal(face({ speed: 5, heading: 100 }, on, 200), 90, 'along the ride');
+  assert.equal(face({ speed: 5, heading: 180 }, on, 200), 180, 'a different way');
+  assert.equal(face(stopped, on, 230), 180, 'a compass that is off is ignored at a stop');
+  assert.equal(face(stopped, on, 250), 180);
+  assert.equal(face(stopped, on, 300), 300, 'the phone was turned');
+  assert.equal(face({ speed: 5, heading: 100 }, on, 300), 90);
 });

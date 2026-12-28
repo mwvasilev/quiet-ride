@@ -16,6 +16,24 @@ export function watchPlace(onFix, onProblem) {
   return () => { document.removeEventListener('visibilitychange', again); navigator.geolocation.clearWatch(id); };
 }
 
+/**
+ * Calls onTurn(degrees from north) as the phone is turned. An iPhone asks the rider first, and only from a tap.
+ * Without a compass, or without a yes, it never calls. Returns a stop function.
+ */
+export function watchCompass(onTurn) {
+  const kind = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  let over = false;
+  const turned = (e) => {
+    const north = Number.isFinite(e.webkitCompassHeading) ? e.webkitCompassHeading : e.absolute && Number.isFinite(e.alpha) ? 360 - e.alpha : null;
+    if (north !== null) onTurn((north + (screen.orientation?.angle || 0)) % 360);
+  };
+  const start = () => { if (!over) window.addEventListener(kind, turned); };
+  const ask = window.DeviceOrientationEvent?.requestPermission;
+  if (ask) ask.call(DeviceOrientationEvent).then((answer) => { if (answer === 'granted') start(); }).catch(() => {});
+  else start();
+  return () => { over = true; window.removeEventListener(kind, turned); };
+}
+
 /** Says something out loud. iPhones allow it only after a first call made from a tap. */
 export function speak(words) {
   if (!window.speechSynthesis) return;

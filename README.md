@@ -60,7 +60,8 @@ Main roads and old railways are smoothed over longer stretches, because they are
 
 ## Riding
 Keep the page open: a web page gets no location once the phone is locked or you switch apps, so the screen stays on
-while you ride. If you leave the route it points the way back, but does not work out a new one.
+while you ride. The map keeps your direction of travel or north at the top; at a stop, the phone's compass is used if you
+allow it. If you leave the route it points the way back, but does not work out a new one.
 
 ## Rebuild the data, or add a region
 Add the region to `tools/regions.json`, then:
