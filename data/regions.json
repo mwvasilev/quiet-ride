@@ -1,2 +1,3 @@
 [{ "id": "victoria", "name": "Greater Victoria", "bbox": [-123.76, 48.3, -123.235, 48.72], "center": [-123.365, 48.435],
-   "graph": "data/victoria.graph.gz", "places": "data/victoria.places.json", "addresses": "data/victoria.addresses.json", "map": "data/victoria.pmtiles" }]
+   "graph": "data/victoria.graph.gz", "places": "data/victoria.places.json", "businesses": "data/victoria.businesses.json",
+   "addresses": "data/victoria.addresses.json", "map": "data/victoria.pmtiles" }]

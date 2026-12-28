@@ -108,8 +108,24 @@ test('heights are believable', () => {
   assert.ok(at([-123.325, 48.457]) > 80); // Mount Tolmie
 });
 
+const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/victoria.${name}.json`, import.meta.url)));
+
+test('search forgives typing mistakes and finds everyday places', () => {
+  const find = placeSearch([...read('places'), ...read('businesses')], read('addresses'));
+  const first = (q) => find(q, PARK)[0]?.name || '';
+  assert.match(first('queen alexandira hospital'), /^Queen Alexandra Centre/);
+  assert.match(first('queen alex'), /^Queen Alexandra Centre/);
+  assert.match(first('royal jubille'), /^Royal Jubilee Hospital/);
+  assert.match(first('craigdaroch castle'), /^Craigdarroch Castle/);
+  assert.match(first('uvic'), /^University of Victoria/);
+  assert.match(first('17 mile'), /^17 Mile House/);
+  assert.match(first('arbutus road'), /^Arbutus Rd/);
+  assert.deepEqual(find('zzzzqq', PARK), []);
+  const red = find('red barn market', PARK).filter((p) => p.name === 'Red Barn Market');
+  assert.equal(new Set(red.map((p) => p.kind)).size, red.length, 'branches are told apart by street');
+});
+
 test('search finds places and addresses', () => {
-  const read = (name) => JSON.parse(fs.readFileSync(new URL(`../data/victoria.${name}.json`, import.meta.url)));
   const find = placeSearch(read('places'), read('addresses'));
   assert.match(find('willows be')[0].name, /Willows Beach/);
   assert.match(find('3 centennial')[0].name, /^3 Centennial Sq/);

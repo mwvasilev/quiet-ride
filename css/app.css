@@ -34,6 +34,7 @@ button{cursor:pointer}
 .field li{padding:10px;border-radius:9px;cursor:pointer;display:flex;justify-content:space-between;gap:12px}
 .field li[aria-selected=true]{background:var(--fill)}
 .field li small{color:var(--soft);flex:none;font-size:14px}
+.typing-only{display:none}
 .hint{margin:6px 2px 0;color:var(--soft);font-size:14px}
 .hint:empty{display:none}
 #message,.hint.loud{margin:8px 0 12px;padding:12px 14px;border-radius:12px;background:#fdf1d2;color:var(--ink);font-size:15px}
@@ -143,7 +144,22 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--sign)}
  #sheet{inset:0 auto 0 0;width:400px;height:100%;border-radius:0;padding-top:20px}
  #locate{bottom:32px}
 }
-@media(max-height:480px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}}
+/* A phone on its side. An open keyboard also makes the page short, so an upright phone must not match: hence min-width. */
+@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}}
+/* While a place is being typed, the search has the screen to itself, with or without the keyboard. */
+@media(max-width:759px){
+ .typing #sheet{inset:0;width:auto;height:auto;border-radius:0;padding-top:calc(14px + env(safe-area-inset-top))}
+ .typing #plan>:not(h1,.ends,.typing-only),.typing #resume{display:none}
+ .typing .typing-only{display:block}
+ .typing .field:not(:focus-within){display:none}
+ .typing .field:focus-within{border:0}
+ .typing .field ul{position:static;flex:1 0 100%;box-shadow:none;max-height:none;margin:0;border-top:1.5px solid var(--line);border-radius:0 0 14px 14px}
+ .typing .field{flex-wrap:wrap}
+ .typing .field input{outline:0}
+ .typing .maplibregl-ctrl-top-right{display:none}
+ /* A trip has one more row than a loop, so the sheet grows and everything still shows. */
+ body:has(#plan:not([hidden]) #trip:not([hidden])){--sheet:64%}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* The map credit stays readable, without the button and the white pill. */

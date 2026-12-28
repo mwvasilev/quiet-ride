@@ -3,27 +3,106 @@
 import { index, find, suggest } from './addr.js';
 
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '');
-const ORDER = ['Town', 'Neighbourhood', 'Park', 'Beach', 'Lake'];
+// Short and long forms count as the same word.
+const SAME = { street: 'st', saint: 'st', avenue: 'ave', road: 'rd', drive: 'dr', mount: 'mt', mountain: 'mt', centre: 'center', ctr: 'center',
+  and: '', the: '', of: '', at: '', theatre: 'theater', uvic: 'university victoria', rec: 'recreation' };
+const split = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map((w) => SAME[w] ?? w).join(' ').split(' ').filter(Boolean);
+const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc']);
+// Kinds that cover enough ground for two lists to put them hundreds of metres apart.
+const SPREAD = new Set(['Park', 'Beach', 'Lake', 'Hospital', 'Clinic', 'School', 'University', 'College', 'Attraction', 'Recreation', 'Golf course', 'Airport', 'Farm', 'Trail']);
+const ORDER = ['Town', 'Neighbourhood', 'Park', 'Hospital', 'Beach', 'Lake', 'University', 'Museum', 'Library'];
+
+/** Typing mistakes between what was typed and the start of a word; the rest of the word may still be untyped. */
+export function slips(typed, word, limit) {
+  let before = null, row = Array.from({ length: word.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= typed.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= word.length; j++) {
+      let d = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (typed[i - 1] === word[j - 1] ? 0 : 1));
+      if (before && j > 1 && typed[i - 1] === word[j - 2] && typed[i - 2] === word[j - 1]) d = Math.min(d, before[j - 2] + 1);
+      next.push(d);
+    }
+    if (Math.min(...next) > limit) return Infinity;
+    [before, row] = [row, next];
+  }
+  return Math.min(...row);
+}
+
+// How badly a typed word fits a known one: 0 is the same word, Infinity is no match.
+function misfit(typed, word) {
+  if (typed === word) return 0;
+  if (word.startsWith(typed)) return 0.4;
+  if (typed.length < 4 || /\d/.test(typed)) return Infinity;
+  if (word.includes(typed)) return 1.5;
+  const limit = typed.length < 8 ? 1 : 2, d = slips(typed, word, limit);
+  // A wrong first letter is a rare mistake, and allowing it brings in unrelated words.
+  return d <= limit && typed[0] === word[0] ? 1 + d * 0.7 : Infinity;
+}
 
 export function placeSearch(places, addresses) {
   const streets = index(addresses || []);
-  const list = places.map(([name, kind, lon, lat, size]) => ({ name, kind, at: [lon, lat], size, words: plain(name) }));
-  return (query, near) => {
-    const q = plain(query.trim());
-    if (q.length < 2) return [];
-    if (/^\d/.test(q)) {
-      const hits = suggest(streets, query, 6);
-      return (hits.length ? hits : find(streets, query)?.near || []).map((a) => ({ name: a.label, kind: 'Address', at: [a.lon, a.lat] }));
+  const words = new Map(); // every word in every name -> its number
+  const number = (w) => { if (!words.has(w)) words.set(w, words.size); return words.get(w); };
+  const entry = ([name, kind, lon, lat, size = 0, street = '', others = '']) => ({ name, kind, at: [lon, lat], size, street,
+    text: split(name).join(' '), names: split(name).map(number), others: split(others).map(number), type: split(kind).map(number), typeText: split(kind).join(' ') });
+  // The two lists overlap, and big places are listed more than once. The first one, with its size, is kept.
+  const list = [], same = new Map();
+  for (const p of places.map(entry)) {
+    const others = same.get(p.text) || [], reach = SPREAD.has(p.kind) ? 0.02 : 0.004;
+    const twin = others.find((o) => Math.hypot((o.at[0] - p.at[0]) * 0.66, o.at[1] - p.at[1]) < reach);
+    if (twin) {
+      if (twin.kind === 'Place') Object.assign(twin, { kind: p.kind, type: p.type });
+      twin.street ||= p.street;
+      continue;
     }
+    same.set(p.text, [...others, p]);
+    list.push(p);
+  }
+  for (const [street, city, homes] of addresses || []) {
+    const [, y, x] = homes[homes.length >> 1];
+    const name = street.toLowerCase().replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase());
+    list.push(entry([name, 'Street', x / 1e5 - 123.7, 48.3 + y / 1e5, 0, city]));
+  }
+
+  const named = (query, near, loose = false) => {
+    const typed = split(query);
+    if (!typed.length) return [];
+    const text = typed.join(' ');
+    const fits = typed.map((t) => { const row = []; for (const [w, i] of words) row[i] = misfit(t, w); return row; });
     const score = (p) => {
-      const i = p.words.indexOf(q);
-      if (i < 0) return q.split(/\s+/).every((w) => p.words.includes(w)) ? 6 : 99;
-      const start = i === 0 ? 0 : p.words[i - 1] === ' ' ? 2 : 5;
+      let sum = 0, missed = 0, hit = 0;
+      const used = new Set();
+      typed.forEach((t, k) => {
+        let best = Infinity, at = -1;
+        p.names.forEach((w, i) => { if (!used.has(i) && fits[k][w] < best) { best = fits[k][w]; at = i; } });
+        for (const w of p.others) best = Math.min(best, fits[k][w] + 0.5);
+        if (best < Infinity) { sum += best; used.add(at); hit++; return; }
+        // "hospital" and "cafe" can describe a place without being in its name.
+        const kind = Math.min(Infinity, ...p.type.map((w) => fits[k][w]));
+        if (kind < 1) { sum += 0.8 + kind; hit += typed.length === 1; } else { missed++; sum += CITY.has(t) ? 1 : 3; }
+      });
+      // One word may be wrong, as long as at least two others are right.
+      if (missed > 1 || (missed && !loose && hit < (typed.some((t) => CITY.has(t)) ? 1 : 2))) return Infinity;
+      if (!hit && (typed.length > 1 || missed)) return Infinity;
       const rank = ORDER.indexOf(p.kind);
       const far = near ? Math.min(2, Math.hypot(p.at[0] - near[0], (p.at[1] - near[1]) * 1.5) * 8) : 0;
-      return start + (p.words === q ? -2 : 0) + (rank < 0 ? 1 : rank * 0.1) + far;
+      if (p.typeText === text) return far * 0.6 - 1; // "library" means any library, nearest first
+      return sum - Math.min(0.6, Math.log10(p.size + 1) * 0.3) + (p.text === text ? -2 : p.text.startsWith(text) ? -0.5 : 0) + Math.min(0.6, 0.2 * (p.names.length - used.size))
+        + (rank >= 0 ? rank * 0.05 : p.kind === 'Place' || p.kind === 'Street' ? 1 : 0.6) + far * 0.6;
     };
-    return list.map((p) => [score(p), p]).filter(([s]) => s < 99).sort((a, b) => a[0] - b[0]).slice(0, 6).map(([, p]) => p);
+    const ranked = list.map((p) => [score(p), p]).filter(([s]) => s < Infinity).sort((a, b) => a[0] - b[0]);
+    const shown = ranked.slice(0, 6).map(([, p]) => p);
+    // Branches with the same name are told apart by their street.
+    return shown.map((p) => ({ name: p.name, at: p.at,
+      kind: p.street && (p.kind === 'Street' || shown.some((o) => o !== p && o.text === p.text)) ? p.street : p.kind }));
+  };
+
+  return (query, near) => {
+    if (plain(query.trim()).length < 2) return [];
+    const numbered = /^\s*\d/.test(query), hits = numbered ? suggest(streets, query, 6) : [];
+    const homes = (hits.length || !numbered ? hits : find(streets, query)?.near || []).map((a) => ({ name: a.label, kind: 'Address', at: [a.lon, a.lat] }));
+    const all = [...homes, ...(homes.length < 4 ? named(query, near) : [])].slice(0, 6); // some places start with a number too
+    return all.length ? all : named(query, near, true);
   };
 }
 

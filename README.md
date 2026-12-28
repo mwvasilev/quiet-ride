@@ -55,6 +55,7 @@ while you ride. If you leave the route it points the way back, but does not work
 Add the region to `tools/regions.json`, then:
 
     pip install osmium shapely scipy rasterio pyproj numpy
+    python3 tools/build_places.py REGION extract.osm.pbf 2026-12-16.0   # search; the last part is an Overture Maps release, needs pyarrow
     python3 tools/fetch_dem.py REGION dem.tif
     python3 tools/build_region.py REGION extract.osm.pbf dem.tif work
     tools/build_tiles.sh REGION work        # needs tippecanoe 2.79
@@ -65,6 +66,7 @@ and list it in `data/regions.json`. `--calibrate` compares the traffic guess wit
 | What | Source |
 |---|---|
 | Roads, trails, lanes, surfaces, places, map | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, extract of 21 December 2026. `data/*.graph.gz`, `*.places.json` and `*.pmtiles` are derived from it and available under the same licence |
+| Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades and one-person practices are left out, since many are run from home |
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
 | Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich |

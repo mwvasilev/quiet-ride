@@ -167,7 +167,12 @@ for (const which of ['start', 'end']) {
     input.blur();
     map.go(spots[which].at, 13);
   };
-  input.addEventListener('focus', () => input.select());
+  input.addEventListener('focus', () => {
+    document.body.classList.add('typing');
+    $('sheet').scrollTop = 0;
+    $('nothing').textContent = '';
+    input.select();
+  });
   input.addEventListener('input', () => {
     options = search ? search(input.value, spots.start?.at || here) : [];
     list.replaceChildren(...options.map((o, i) => {
@@ -179,6 +184,7 @@ for (const which of ['start', 'end']) {
     list.hidden = !options.length;
     input.setAttribute('aria-expanded', String(!!options.length));
     if (options.length) mark(0);
+    $('nothing').textContent = !options.length && input.value.trim().length > 2 ? (search ? 'Nothing by that name. Try a street address.' : 'Still loading places…') : '';
     if (!input.value) setSpot(which, null);
   });
   input.addEventListener('keydown', (event) => {
@@ -192,6 +198,7 @@ for (const which of ['start', 'end']) {
   });
   // Text that was never matched to a place would be ignored silently, so put back what is really set.
   input.addEventListener('blur', () => {
+    document.body.classList.remove('typing');
     if (!list.hidden && options.length && input.value !== (spots[which]?.name || '')) choose(active);
     else if (input.value !== (spots[which]?.name || '')) {
       say(`Couldn’t find “${input.value}”. Try another name, or tap the map.`);
@@ -200,6 +207,15 @@ for (const which of ['start', 'end']) {
     close();
   });
 }
+
+// Leaving the box brings the map back, where a tap sets the start or the end.
+$('on-map').addEventListener('pointerdown', (event) => event.preventDefault());
+$('on-map').addEventListener('click', () => {
+  const input = document.activeElement;
+  input.value = spots[input.id]?.name || '';
+  input.dispatchEvent(new Event('input'));
+  input.blur();
+});
 
 // ------------------------------------------------------------------ finding
 
@@ -418,8 +434,8 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
   show();
   const absolute = (path) => new URL(path, document.baseURI).href;
   worker.postMessage({ load: { graph: absolute(region.graph), places: absolute(region.places) } });
-  const [places, addresses] = await Promise.all([json(region.places), json(region.addresses).catch(() => [])]);
-  search = placeSearch(places, addresses);
+  const [places, businesses, addresses] = await Promise.all([json(region.places), json(region.businesses).catch(() => []), json(region.addresses).catch(() => [])]);
+  search = placeSearch([...places, ...businesses], addresses);
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
   if (here && $('ride').hidden) map.go(here, 13);
