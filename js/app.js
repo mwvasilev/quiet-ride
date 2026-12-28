@@ -4,6 +4,7 @@ import { placeSearch } from './places.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
 import { rideScreen } from './ride.js';
+import { directionsList } from './directions.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -34,7 +35,7 @@ const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'tim
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
-let here = null, region, map, ride, search, seed = 1, stretch = false;
+let here = null, region, map, ride, list, search, seed = 1, stretch = false;
 
 function read() {
   try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; }
@@ -395,6 +396,13 @@ for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { 
 form.addEventListener('submit', (event) => { event.preventDefault(); seed = 1; run(); });
 $('change').addEventListener('click', () => back());
 $('go').addEventListener('click', () => ride.start(rides[chosen]));
+$('show-list').addEventListener('click', () => {
+  const r = rides[chosen];
+  list.open(r, (part) => {
+    map.light(list.part(r, part));
+    map.fit(list.part(r, part), 16);
+  });
+});
 
 // ------------------------------------------------------------------ showing rides
 
@@ -499,7 +507,8 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); 
     onPick: (which, at) => { if (form.hidden) back(); setSpot(which, { at, name: 'Spot on the map' }); },
     onChoose: (i) => pick(i),
   });
-  ride = rideScreen({ map, distance, duration,
+  list = directionsList({ distance });
+  ride = rideScreen({ map, list, distance, duration,
     voice: { get: () => choices.voice, set: (on) => { choices.voice = on; save(); } },
     north: { get: () => !!choices.north, set: (on) => { choices.north = on; save(); } },
     onEnd: () => (rides.length ? pick(chosen, true) : map.draw([], 0)) });

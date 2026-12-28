@@ -1,5 +1,6 @@
 // Turn-by-turn directions for a ride, and following a rider along it. No page or map code here, so it can be tested alone.
-import { tail, metres, shape, streetName, isPath, isLink } from './graph.js';
+import { tail, metres, shape, streetName, isPath, isLink, isHeavy, surface, GRAVEL, ROUGH } from './graph.js';
+import { look } from './finder.js';
 
 const DEG = 180 / Math.PI;
 const LOOK = 15; // metres either side of a corner used to judge how sharp it is, so kerb cuts and jogs don't count
@@ -69,6 +70,50 @@ export function directions(g, path, points) {
   });
 }
 
+/** Metres from the start to each point of a line. */
+export function measure(points) {
+  const f = flat(points[0]), at = [0];
+  for (let i = 1; i < points.length; i++) at.push(at[i - 1] + gap(f, points[i - 1], points[i]));
+  return at;
+}
+export const slice = (points, from, to) => points.slice(from, to + 1);
+
+/**
+ * The ride as stretches of one street and one kind of road, in order and without gaps:
+ * { from, to } places in points, level as in look(), street, surface ('', 'gravel' or 'rough'),
+ * heavy when the road itself is busy, and vehicles and year of the highest traffic count, or 0.
+ */
+export function roadsAlong(g, path) {
+  const out = [];
+  let index = 0;
+  for (const d of path) {
+    const last = out.at(-1), kind = surface(g, d), [vehicles, year] = g.count[d >> 1] ? g.counts[g.count[d >> 1] - 1] : [0, 0];
+    const here = { from: index, to: index += shape(g, d).length - 1, level: look(g, d), street: streetName(g, d),
+      surface: kind === GRAVEL ? 'gravel' : kind === ROUGH ? 'rough' : '', heavy: isHeavy(g, d), vehicles, year };
+    const nameless = !here.street && metres(g, d) < 40; // a junction, usually
+    if (last && ['level', 'surface', 'heavy'].every((k) => last[k] === here[k]) && (nameless || last.street === here.street)) {
+      last.to = here.to;
+      if (vehicles > last.vehicles) Object.assign(last, { vehicles, year });
+    } else out.push(here);
+  }
+  return out;
+}
+
+/** The stretch closest to a spot, as { road, metres, distance }. Where a ride retraces itself, the one still to come after `along`. */
+export function roadNear({ points, roads }, spot, along = 0) {
+  const f = flat(points[0]), at = measure(points);
+  let best = null;
+  for (const road of roads) {
+    for (let i = road.from + 1; i <= road.to; i++) {
+      const [p, q] = [points[i - 1], points[i]], dx = (q[0] - p[0]) * f.kx, dy = (q[1] - p[1]) * f.ky;
+      const x = (spot[0] - p[0]) * f.kx, y = (spot[1] - p[1]) * f.ky, t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)));
+      const distance = Math.hypot(x - t * dx, y - t * dy), cost = distance + (at[i] < along ? 5 : 0);
+      if (!best || cost < best.cost - 0.01) best = { cost, distance, road, metres: at[road.to] - at[road.from] };
+    }
+  }
+  return best;
+}
+
 /** What to do at a corner, in words. */
 export function say({ turn, street, path }) {
   const size = Math.abs(turn), side = turn < 0 ? 'left' : 'right';
@@ -91,10 +136,10 @@ const MOVING = 1.2;       // metres a second; below this the GPS heading is nois
  *   next, then  the next two steps, each with `away` in metres
  *   spot      the closest point of the ride   distance  metres to it
  *   course    which way the ride goes here    done      whether it is finished
+ *   at(i)     metres from the start to points[i]
  */
 export function follow({ points, steps }, along = 0) {
-  const f = flat(points[0]), at = [0];
-  for (let i = 1; i < points.length; i++) at.push(at[i - 1] + gap(f, points[i - 1], points[i]));
+  const f = flat(points[0]), at = measure(points);
   const total = at.at(-1);
   let started = along > 0, misses = started ? 0 : MISSES, wrong = 0, on = false;
 
@@ -133,7 +178,7 @@ export function follow({ points, steps }, along = 0) {
       } else if (misses >= MISSES) on = false;
       const ahead = steps.filter((s) => at[s.index] > along + 3).slice(0, 2).map((s) => ({ ...s, away: at[s.index] - along }));
       return { on, started, along, left: total - along, backwards: on && wrong >= MISSES, next: ahead[0], then: ahead[1],
-        spot: here.spot, distance: here.distance, course: here.course, done: on && total - along < 20 };
+        spot: here.spot, distance: here.distance, course: here.course, done: on && total - along < 20, at: (index) => at[index] };
     },
   };
 }

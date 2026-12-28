@@ -23,7 +23,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/graph.js` | Reads the road file |
 | `js/worker.js` | Runs the finder off the main thread |
 | `js/turns.js` | Works out the turns, and follows a rider along them |
-| `js/ride.js` | The riding screen |
+| `js/ride.js`, `js/directions.js` | The riding screen, and the list of turns |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) and still assumes its address list |
@@ -61,7 +61,8 @@ Main roads and old railways are smoothed over longer stretches, because they are
 ## Riding
 Keep the page open: a web page gets no location once the phone is locked or you switch apps, so the screen stays on
 while you ride. The map keeps your direction of travel or north at the top; at a stop, the phone's compass is used if you
-allow it. If you leave the route it points the way back, but does not work out a new one.
+allow it. Tap a stretch of the ride to see what kind of road it is, or open the directions
+for every turn with the roads between them. If you leave the route it points the way back, but does not work out a new one.
 
 ## Rebuild the data, or add a region
 Add the region to `tools/regions.json`, then:

@@ -23,6 +23,8 @@
   <div id="ride-bar">
     <button id="centre" type="button" hidden>Centre on me</button>
     <button id="up" type="button" aria-label="Which way is up"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="needle"><path class="n" d="M12 2l4.5 10h-9z"/><path class="s" d="M12 22l4.5-10h-9z"/></g></svg><span id="up-what"></span></button>
+    <button id="list" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Directions</span></button>
+    <div id="about" role="status" hidden><i id="about-dot"></i><div><b id="about-kind"></b><span id="about-more"></span></div><button id="about-close" type="button" aria-label="Close">×</button></div>
     <p id="screen-off" hidden>This browser can’t keep the screen on. For the ride, set Auto-Lock to Never in Settings, Display &amp; Brightness.</p>
     <div class="now">
       <div><b id="left"></b><span>to go</span></div>
@@ -31,6 +33,11 @@
       <button id="end-ride" type="button">End</button>
     </div>
   </div>
+</section>
+
+<section id="directions" role="dialog" aria-label="Directions" hidden>
+  <header><h2>Directions</h2><button id="directions-close" type="button">Close</button></header>
+  <ol id="directions-rows"></ol>
 </section>
 
 <main id="sheet">
@@ -88,7 +95,7 @@
     <p id="message" hidden></p>
     <div id="cards" role="radiogroup" aria-label="Rides"></div>
     <div id="detail"></div>
-    <div class="go"><button type="button" class="main" id="go">Start ride</button></div>
+    <div class="go two"><button type="button" id="show-list">Directions</button><button type="button" class="main" id="go">Start ride</button></div>
   </section>
 </main>
 <script type="module" src="js/app.js"></script>
