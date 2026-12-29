@@ -500,8 +500,8 @@ function load() {
   const wanted = region, absolute = (path) => new URL(path, document.baseURI).href;
   ready?.done(); // anyone waiting for the last region waits for this one instead
   loaded = new Promise((done, fail) => { ready = { done, fail }; });
-  loaded.catch(() => {}); // run() reports it
-  loadSearch(wanted);
+  // The roads come first, because a ride needs them and the search lists are nearly as big. Tapping a search box loads the lists at once.
+  loaded.catch(() => {}).then(() => { if (region === wanted) loadSearch(wanted); }); // run() reports a failure
   worker.postMessage({ load: { region: wanted.id, graph: absolute(wanted.graph), places: absolute(wanted.places) } });
 }
 

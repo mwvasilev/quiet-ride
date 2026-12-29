@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
-import { findRides, look } from '../js/finder.js';
+import { findRides, look, DEFAULTS } from '../js/finder.js';
 import { placeSearch, searchAll } from '../js/places.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/vancouver.graph.gz', import.meta.url)));
@@ -97,6 +97,8 @@ test('one search covers every region, closest first', () => {
   // A city's own name is the city, not a shop called that.
   is('victoria', CITY_HALL, 0, /^Victoria$/);
   is('vancouver', VICTORIA, 1, /^Vancouver$/);
+  is('mission bc', VICTORIA, 1, /^Mission$/);
+  is('chilliwack', VICTORIA, 1, /^Chilliwack$/);
 });
 
 test('a wide gravel road that is also an easy bike route is not rough trail', () => {
@@ -119,4 +121,17 @@ test('separated lanes drawn as paths of their own are called separated lanes, an
     const [path, separated] = km(where, trail);
     assert.ok(path > separated * 10, `${trail}: ${path} km path, ${separated} km separated`);
   }
+});
+
+test('the Fraser Valley is one map with Vancouver, and its bridges can be ridden', () => {
+  const trip = (start, end) => {
+    const { problem, rides } = findRides(g, { start, end, back: false, bike: 'electric-trailer', seed: 1, minutes: 0, km: 0, prefs: DEFAULTS });
+    assert.equal(problem, undefined);
+    return rides[0].metres / 1000;
+  };
+  const ABBOTSFORD = [-122.3125, 49.0455], CHILLIWACK = [-121.9514, 49.1675];
+  assert.ok(trip(ABBOTSFORD, [-122.3096, 49.1337]) < 25); // over the Mission Bridge; the next one is 50 km away
+  assert.ok(trip([-122.579, 49.169], [-122.599, 49.219]) < 25); // Fort Langley to Maple Ridge, over the Golden Ears Bridge
+  assert.ok(trip(CHILLIWACK, [-121.763, 49.2384]) < 35); // Agassiz
+  assert.ok(trip(CITY_HALL, CHILLIWACK) < 150);
 });

@@ -4,7 +4,7 @@ Plans easy bike rides on calm streets and trails, with a kid in tow or for a slo
 where to (or nowhere, for a loop), any stops on the way, how long, and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
-It covers Greater Victoria, the Gulf Islands and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+It covers Greater Victoria, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
@@ -38,9 +38,9 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 
 ## Regions
 The app uses the region the phone is in, or the one where you put the start or the destination. Until it knows, it uses the last one.
-Only that region's roads and places are downloaded at first: about 2 MB for Victoria and 9 MB for Vancouver, plus the parts of the map you look at.
-The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1 MB for Victoria, 4 MB for Vancouver).
-**Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (1 MB for Victoria, 5 MB for Vancouver).
+Only that region's roads and places are downloaded at first: about 2 MB for Victoria and 12 MB for Vancouver, plus the parts of the map you look at.
+The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1 MB for Victoria, 5 MB for Vancouver).
+**Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (1 MB for Victoria, 7 MB for Vancouver).
 Rides stay within one region, and on one island within the Gulf Islands: ferries are not used.
 
 One map (`data/map.pmtiles`) lies under all of them, from Port Angeles to Squamish and from Nanaimo to Hope. Outside the regions it is only a map, with no rides.
@@ -50,7 +50,7 @@ A region is a box, or an area drawn inside its box where the box would take in a
 |---|---|---|
 | Greater Victoria | Sooke to Oak Bay, up to Swartz Bay | Victoria and Saanich |
 | Gulf Islands | Salt Spring, Galiano, Mayne, North and South Pender, Saturna, Thetis and Gabriola. Not the islands without a public ferry, nor Penelakut Island, which is the Penelakut Tribe's reserve | None, so all traffic is estimated |
-| Metro Vancouver | West Vancouver and Tsawwassen to Langley City and Pitt Meadows. Not Bowen Island, Fort Langley, Aldergrove or most of Maple Ridge | None: the City of Vancouver's open data has count locations but not the counts, so all traffic there is estimated from the kind of road |
+| Greater Vancouver | West Vancouver and Tsawwassen to Chilliwack and Agassiz, on both sides of the Fraser. Not Bowen Island or Hope | None: the City of Vancouver's open data has count locations but not the counts, so all traffic there is estimated from the kind of road |
 
 Inside the City of Vancouver, the bike lanes were checked against the city's own bikeways data (November 2026, used only as a check): 96% of its protected
 lanes by length are a path or separated lane here, 99% of its painted lanes have at least a painted lane, and 99% of its local street bikeways are quiet or better.
@@ -131,7 +131,7 @@ and list it in `data/regions.json`. The map underneath is built once for all reg
 | Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades, and practices that go by a person's own name, are left out, since many are run from home. `tools/given_names.txt`, from the 1990 United States census (public domain), helps to spot those |
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
-| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Metro Vancouver list is the register alone |
+| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver list is the register alone |
 
 No Capital Regional District bike map data is used, because its terms don't allow it.
 

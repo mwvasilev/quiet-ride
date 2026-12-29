@@ -170,7 +170,8 @@ def someone(name):
 
 
 CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
-         "(Port )?Coquitlam|Port Moody|New Westminster|White Rock"
+         "(Port )?Coquitlam|Port Moody|New Westminster|White Rock|" \
+         "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz"
 
 
 def in_the_right_place(rows, pbf, region):
