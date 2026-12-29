@@ -28,7 +28,8 @@ button{cursor:pointer;touch-action:manipulation}
 #locate svg,#change svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The name, on the start screen only. */
 /* On a phone it sits on the map, and tapping it changes the look. On a wide screen it heads the panel instead. */
-#brand{position:absolute;left:12px;top:calc(32px + env(safe-area-inset-top));width:172px;height:44px;border:0;border-radius:22px;background:var(--badge) no-repeat center 60%/142px #ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.3)}
+#brand{position:absolute;left:12px;top:calc(38px + env(safe-area-inset-top));width:126px;height:32px;border:0;border-radius:16px;background:var(--badge) no-repeat center 60%/104px #ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.3)}
+#brand::after{content:"";position:absolute;inset:-8px} /* easier to tap than it looks */
 body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hidden])) #brand{display:none}
 #name,#look{display:none}
 #look{align-items:center;gap:7px;min-height:44px;margin:auto 0 0 -4px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--soft);font-size:15px;align-self:flex-start}
@@ -234,7 +235,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
  & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
  & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
- & #brand{top:calc(12px + env(safe-area-inset-top));width:136px;height:84px;border-radius:3px;background:var(--badge) no-repeat center/118px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
+ & #brand{top:calc(12px + env(safe-area-inset-top));width:92px;height:57px;border-radius:3px;background:var(--badge) no-repeat center/80px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
  & .maplibregl-popup-tip{border-top-color:var(--paper);border-bottom-color:var(--paper)}
 }
 
