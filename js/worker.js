@@ -26,7 +26,7 @@ onmessage = async ({ data }) => {
       return postMessage({ id: data.id, streets: file(streets), rest: file(rest) });
     }
     const { ask, id } = data, found = findRides(graph, ask);
-    if (found.problem) return postMessage({ id, problem: found.problem });
+    if (found.problem) return postMessage({ id, ...found });
     const rides = found.rides.map((ride) => {
       const drawn = line(found.graph, ride.path);
       ride.trails = new Map();
