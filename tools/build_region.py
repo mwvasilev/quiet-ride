@@ -180,7 +180,20 @@ areas = collections.defaultdict(list)
 places = []
 
 
+TOWNS = {"city", "town", "village"}
+
+
+# Shops, cafes and offices, whose number says where the middle of a town is.
+CENTRE = {"cafe", "restaurant", "fast_food", "pub", "bar", "bank", "pharmacy", "library", "post_office", "ice_cream", "cinema", "townhall",
+          "marketplace", "clinic", "dentist", "doctors"}
+centre, people = [], {}
+
+
 def add_place(t, lon, lat, size=0):
+    if MAP_ONLY and ("shop" in t or t.get("amenity") in CENTRE):
+        centre.append((lon, lat))
+    if t.get("place") in TOWNS and t.get("population", "").isdigit():
+        people[t.get("name")] = int(t["population"])
     kind = place_kind(t)
     if kind and t.get("name") and inside(lon, lat):
         places.append((t["name"], kind, lon, lat, t.get("place", ""), size))
@@ -238,8 +251,11 @@ class Reader(osmium.SimpleHandler):
             "beach" if t.get("natural") in ("beach", "sand") else \
             "farm" if t.get("landuse") in ("farmland", "meadow", "orchard", "vineyard") else \
             "green" if any(t.get(k) == v for k, v in GREEN) else None
+        # A town or village is a point on the map or an official boundary. An outline with neither is a housing group or a club.
+        if t.get("place") in TOWNS and "boundary" not in t:
+            t["place"] = "neighbourhood"
         kind = place_kind(t) if t.get("name") else None
-        if not group and not kind:
+        if not group and not kind and not (MAP_ONLY and ("shop" in t or t.get("amenity") in CENTRE)):
             return
         try:
             shape = shapely.from_wkb(FACTORY.create_multipolygon(a))
@@ -247,7 +263,7 @@ class Reader(osmium.SimpleHandler):
             return
         if group:
             areas[group].append(shape)
-        if kind:
+        if kind or not group:
             p = shape.representative_point()
             add_place(t, p.x, p.y, round(to_utm(shape).area / 1e4, 1))
 
@@ -292,8 +308,8 @@ print("sea pieces", len(sea), "covering %.0f%%" % (100 * sum(f.area for f in sea
 if MAP_ONLY:
     def dump(name, features):
         with open(f"{WORK}/{name}.geojson", "w") as f:
-            for geometry, props in features:
-                f.write(json.dumps({"type": "Feature", "properties": props, "geometry": mapping(geometry)}) + "\n")
+            for geometry, props, *zoom in features:
+                f.write(json.dumps({"type": "Feature", **({"tippecanoe": {"minzoom": zoom[0]}} if zoom else {}), "properties": props, "geometry": mapping(geometry)}) + "\n")
 
     def clip(geoms, simplify=0.00002):
         for g in geoms:
@@ -314,8 +330,40 @@ if MAP_ONLY:
             roads.append((LineString(pts), {"r": 0, "n": t.get("name", "")}))
     dump("roads", roads)
     WEIGHT = {"city": 0, "town": 1, "village": 1, "suburb": 2, "quarter": 3, "neighbourhood": 3, "hamlet": 3}
-    dump("labels", [(Point(lon, lat), {"n": n, "w": WEIGHT.get(p, 4 if k in ("Park", "Beach", "Lake") else 5), "k": k})
-                    for n, k, lon, lat, p, _ in places if p in WEIGHT or k in ("Park", "Beach", "Lake", "Hilltop")])
+    # Many towns are in there twice, as a point and as a boundary. The point is where people say the town is.
+    points = [(n, lon, lat) for n, _, lon, lat, p, size in places if p in TOWNS and not size]
+    places = [x for x in places if not (x[4] in TOWNS and x[5] and any(
+        n == x[0] and math.hypot(lon - x[2], lat - x[3]) < 0.15 for n, lon, lat in points))]
+
+    # What a town is called officially says little about how much of a town it is: Central Saanich has more people than Sidney, but they are
+    # spread over farmland. So go by the shops within a kilometre, each counted once, for a city before a town before a village.
+    towns = [x for x in places if x[4] in TOWNS]
+    order = [("city", "town", "village").index(x[4]) for x in towns]
+    spots = shapely.STRtree([to_utm(Point(x[2], x[3])) for x in towns])
+    shops = collections.Counter()
+    for spot in (to_utm(Point(p)) for p in centre):
+        near = spots.query(spot, "dwithin", 1000)
+        if len(near):
+            shops[min(near, key=lambda i: (order[i], spots.geometries[i].distance(spot)))] += 1
+
+    def town(i):
+        """How much of a town it is, and the zoom from which to name it."""
+        n, big = shops[i], people.get(towns[i][0], 0)
+        if order[i] == 0 and big >= 40000 or n >= 60:
+            zoom = 8
+        else:
+            zoom = 9 if n >= 15 or big >= 40000 else 10 if n >= 8 else 11 if n else 12
+        return n + (big // 1000 if order[i] == 0 else 0), zoom
+
+    labels = []
+    for i in sorted(range(len(towns)), key=lambda i: -town(i)[0]):
+        (n, k, lon, lat, p, _), (size, zoom) = towns[i], town(i)
+        if any(x[1]["n"] == n and math.hypot(x[0].x - lon, x[0].y - lat) < 0.15 for x in labels):
+            continue  # a few are on the map twice
+        labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "s": -size, "z": zoom}, zoom))
+    print("named from zoom:", {z: sorted(x[1]["n"] for x in labels if x[2] == z) for z in range(8, 13)})
+    dump("labels", labels + [(Point(lon, lat), {"n": n, "w": WEIGHT.get(p, 4 if k in ("Park", "Beach", "Lake") else 5), "k": k})
+                             for n, k, lon, lat, p, _ in places if p not in TOWNS and (p in WEIGHT or k in ("Park", "Beach", "Lake", "Hilltop"))])
     sys.exit()
 
 # ---------------------------------------------------------------- what is worth looking at, on a 10 m grid

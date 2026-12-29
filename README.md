@@ -44,6 +44,7 @@ The search covers every region at once. The other regions' places are downloaded
 Rides stay within one region, and on one island within the Gulf Islands: ferries are not used.
 
 One map (`data/map.pmtiles`) lies under all of them, from Port Angeles to Squamish and from Nanaimo to Hope. Outside the regions it is only a map, with no rides.
+Towns are named in order of how many shops and services are within a kilometre, so Sidney comes before Central Saanich and a hamlet waits until you zoom in.
 A region is a box, or an area drawn inside its box where the box would take in a neighbour's roads.
 
 | Region | Covers | Traffic counts |

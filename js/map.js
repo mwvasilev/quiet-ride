@@ -62,7 +62,7 @@ function style(regions, c) {
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text(c.street_name) },
       labels('nature', ['==', 'w', 4], 12.5, c.nature, { 'text-padding': 12 }),
       labels('areas', ['in', 'w', 2, 3], 13.5, c.area, { 'text-padding': 8 }),
-      labels('towns', ['<=', 'w', 1], 17, c.town),
+      labels('towns', ['<=', 'w', 1], ['step', ['get', 'z'], 17, 9, 15.5, 10, 14], c.town, { 'symbol-sort-key': ['get', 's'] }), // z: the zoom it is named from, s: the bigger the town, the lower
       // The ride goes over the place names, whose outlines would otherwise break it up.
       { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.other, 'line-width': 2.5, 'line-opacity': 0.75 } },
       // The part someone tapped gets a wide white border, which leaves its own colour to be read.
