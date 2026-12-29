@@ -9,7 +9,8 @@ const SAME = { street: 'st', saint: 'st', avenue: 'ave', road: 'rd', drive: 'dr'
   ubc: 'university british columbia', sfu: 'simon fraser university', kits: 'kitsilano', childrens: 'children', vgh: 'vancouver general hospital' };
 const split = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map((w) => SAME[w] ?? w).join(' ').split(' ').filter(Boolean);
 const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc',
-  'vancouver', 'burnaby', 'richmond', 'surrey', 'delta', 'langley', 'coquitlam', 'westminster']);
+  'vancouver', 'burnaby', 'richmond', 'surrey', 'delta', 'langley', 'coquitlam', 'westminster',
+  'abbotsford', 'chilliwack', 'mission', 'agassiz']);
 // Kinds that cover enough ground for two lists to put them hundreds of metres apart.
 const SPREAD = new Set(['Park', 'Beach', 'Lake', 'Hospital', 'Clinic', 'School', 'University', 'College', 'Attraction', 'Recreation', 'Golf course', 'Airport', 'Farm', 'Trail']);
 const ORDER = ['Town', 'Neighbourhood', 'Park', 'Hospital', 'Beach', 'Lake', 'University', 'Museum', 'Library'];
@@ -83,6 +84,7 @@ export function placeSearch(places, addresses) {
   // The best few places, each with a score: lower is better, and scores from two regions can be compared.
   const named = (query, near, loose = false) => {
     const typed = split(query);
+    if (typed.length > 1 && typed.at(-1) === 'bc') typed.pop(); // everything here is in BC
     if (!typed.length) return [];
     const text = typed.join(' ');
     const fits = typed.map((t) => { const row = []; for (const [w, i] of words) row[i] = misfit(t, w); return row; });

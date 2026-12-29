@@ -96,7 +96,10 @@ def ridable(tags):
     if tags.get("access") in CLOSED and bike not in ALLOWED:
         return None
     if kind in DRIVE:
-        if kind == "motorway" or (kind == "busway" and bike not in ALLOWED):
+        # Some bridge paths, such as those of the Golden Ears and Mission bridges, can only be reached along a ramp signed for bikes.
+        if kind == "motorway" and not (tags["highway"] == "motorway_link" and bike in ("yes", "designated")):
+            return None
+        if (kind == "busway" and bike not in ALLOWED):
             return None
         if tags.get("service") in ("drive-through", "emergency_access") or tags.get("motorroad") == "yes":
             return None
@@ -155,7 +158,7 @@ def oneway(tags):
 def estimate(tags):
     """Traffic guessed from the kind of road, used where nobody has counted."""
     kind = tags["highway"].replace("_link", "")
-    if kind in ("trunk", "primary", "secondary"):
+    if kind in ("motorway", "trunk", "primary", "secondary"):
         return BUSY
     if kind == "tertiary":
         # Counts say most collectors signed 40 or more are busy, and most signed 30 are not.
