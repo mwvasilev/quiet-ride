@@ -33,7 +33,7 @@ onmessage = async ({ data }) => {
       return postMessage({ id: data.id, name: distance < 250 ? streetName(graph, edge * 2) : '' });
     }
     const { ask, id } = data, found = findRides(graph, ask);
-    if (found.problem) return postMessage({ id, problem: found.problem, stop: found.stop });
+    if (found.problem) return postMessage({ id, ...found });
     const rides = found.rides.map((ride) => {
       const drawn = line(found.graph, ride.path);
       ride.trails = new Map();

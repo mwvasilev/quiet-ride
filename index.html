@@ -112,17 +112,12 @@
       <button type="button" id="roads" aria-expanded="false" aria-controls="types">Road types</button>
     </div>
 
-    <div id="types" hidden>
-      <label class="switch"><span>Streets with some traffic</span><input type="checkbox" name="some"></label>
-      <label class="switch"><span>Busy roads with a painted bike lane<small id="lane-note">Used even with “No busy roads”</small></span><input type="checkbox" name="lane"></label>
-      <label class="switch"><span>Busy roads with no bike lane<small id="busy-note">Only when there is no good way around</small></span><input type="checkbox" name="busy"></label>
-      <label class="switch"><span>Rough trails and single track<small>Not for a trailer. Check that bikes are allowed</small></span><input type="checkbox" name="rough"></label>
-      <fieldset class="seg"><legend>Loose gravel</legend>
-        <label><input type="radio" name="gravel" value="0"><span>None</span></label>
-        <label><input type="radio" name="gravel" value="1"><span>Up to a quarter</span></label>
-        <label><input type="radio" name="gravel" value="2"><span>Any</span></label>
-      </fieldset>
-      <p class="hint">Bike trails count as fine even when they’re gravel, unless you choose None. Paths, separated bike lanes and quiet streets are always used. Stairs never are.</p>
+    <div id="types" class="chips" role="group" aria-label="Road types" hidden>
+      <label class="allow"><input type="checkbox" name="some">Some traffic</label>
+      <label class="allow"><input type="checkbox" name="lane">Painted lane</label>
+      <label class="allow"><input type="checkbox" name="busy">Busy, no lane</label>
+      <label class="allow"><input type="checkbox" name="rough">Rough trail</label>
+      <select name="gravel" aria-label="Loose gravel"><option value="0">No gravel</option><option value="1">Some gravel</option><option value="2">Any gravel</option></select>
       <button type="button" class="quiet about">How this app works</button>
     </div>
 

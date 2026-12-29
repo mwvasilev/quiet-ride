@@ -369,7 +369,17 @@ test('stops fit into loops and round trips of a set length', () => {
 });
 
 test('a stop that can’t be reached is named', () => {
-  assert.deepEqual(ask({ minutes: 60, stops: [WILLOWS, [-123.25, 48.38]] }), { problem: 'stop-far', stop: 1 });
+  const sea = ask({ minutes: 60, stops: [WILLOWS, [-123.25, 48.38]] });
+  assert.equal(sea.stop, 1);
+  assert.equal(sea.problem, 'end-far');
+  const prefs = { traffic: 2, busy: false, gravel: 0 }, trip = { start: [-123.3365, 48.446], end: UVIC, stops: [WILLOWS, [-123.71317, 48.4289]] };
+  const barred = ask(trip, prefs);
+  assert.equal(barred.problem, 'blocked');
+  assert.equal(barred.stop, 1);
+  for (const { change, needs } of barred.ways) {
+    assert.ok(needs.length);
+    check(ask(trip, { ...prefs, ...change }));
+  }
 });
 
 test('stops are in the directions, and in the name of the ride', () => {
@@ -381,4 +391,15 @@ test('stops are in the directions, and in the name of the ride', () => {
   assert.equal(say({ stop: 'Willows Beach', turn: 180, street: '' }), 'Stop at Willows Beach, then turn around');
   assert.equal(titleBy(['A', 'B', 'A'], true), 'Loop by A and B');
   assert.equal(titleBy(['A', 'B', 'C', 'D', 'E'], false), 'By A, B, C and 2 more');
+});
+
+test('names what stands in the way, and allowing it makes a ride', () => {
+  const HILLSIDE = [-123.3365, 48.446], POTHOLES = [-123.71317, 48.4289], prefs = { traffic: 2, busy: false, gravel: 0 };
+  const answer = ask({ start: HILLSIDE, end: POTHOLES }, prefs);
+  assert.equal(answer.problem, 'blocked');
+  const gravel = answer.ways.find((w) => w.needs.some((n) => n.type === 'gravel'));
+  assert.match(gravel.needs[0].street, /Galloping Goose/);
+  assert.ok(gravel.needs[0].metres > 5000);
+  for (const { change } of answer.ways) check(ask({ start: HILLSIDE, end: POTHOLES }, { ...prefs, ...change }));
+  assert.ok(ask({ end: [-123.235, 48.424] }).distance > 1000); // an island with no road in the data
 });

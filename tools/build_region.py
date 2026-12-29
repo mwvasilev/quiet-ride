@@ -60,7 +60,7 @@ def surface_of(tags):
     """ROUGH covers dirt, single track and anything a trailer should not be on. UNKNOWN means nobody recorded it."""
     surface, kind = tags.get("surface", ""), tags["highway"]
     if tags.get("smoothness") in ("very_bad", "horrible", "very_horrible") or tags.get("mtb:scale", "0")[0] != "0" \
-            or tags.get("mtb") == "designated" or "mtb:scale:imba" in tags or tags.get("trail_visibility") in ("bad", "horrible"):
+            or tags.get("mtb") == "designated" or tags.get("mtb:scale:imba", "0")[0] != "0" or tags.get("trail_visibility") in ("bad", "horrible"):
         return SURF_ROUGH
     if surface in PAVED:
         return SURF_PAVED

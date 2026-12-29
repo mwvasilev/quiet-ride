@@ -81,8 +81,6 @@ function show() {
   if (choices.traffic === 2) choices.busy = false;
   for (const name of ['some', 'lane', 'busy', 'rough']) form.elements[name].checked = choices[name];
   $('bike').value = choices.bike;
-  $('lane-note').hidden = choices.traffic < 2;
-  $('busy-note').textContent = choices.traffic < 2 ? 'Only when there is no good way around' : 'Off with “No busy roads”, except a few metres to cross';
   $('trip').hidden = !spots.end;
   slider();
 }
@@ -510,16 +508,30 @@ const send = async (message) => {
 const find = (ask) => send({ ask });
 
 const PROBLEMS = {
-  'start-far': 'There’s no road or path you can use within 400 m of the start. Move the start, or allow more road types.',
-  'end-far': 'There’s no road or path you can use within 1 km of where you’re going. Pick somewhere close by, or allow more road types.',
-  'no-quiet-way': 'There’s no way that keeps to those road types. “Mostly quiet” usually finds one: it takes a busy road only where there’s no good way around. Allowing a little gravel helps too.',
-  'no-way': 'No ride found from here. Try another start, or allow more road types.',
-  'same-place': 'That’s where you are already. Clear “To” for a loop.',
-  'stop-far': (name) => `There’s no road or path you can use within 1 km of “${name}”. Take it out, or allow more road types.`,
-  'stop-no-quiet-way': (name) => `There’s no way to “${name}” that keeps to those road types. Take it out, or allow more road types.`,
-  'stop-no-way': (name) => `No way found to “${name}” from here. Take it out, or allow more road types.`,
-  broken: 'Something went wrong finding a ride. Reload the page and try again.',
+  'start-far': ({ distance: m }) => `The closest road or path to the start is ${distance(m)} away. Move the start.`,
+  'end-far': ({ distance: m }, to) => `The closest road or path to ${to} is ${distance(m)} away. Pick somewhere nearer to one.`,
+  'cut-off': ({ distance: m }, to) => `The map has no way to ${to} by bike, whatever you allow. The closest you can get is ${distance(m)} away.`,
+  'no-way': (_, to) => to ? `There’s no way to ${to} from here, whatever you allow.` : 'There’s no loop from here, whatever you allow. Try another start.',
+  'same-place': () => 'That’s where you are already. Clear “To” for a loop.',
+  broken: () => 'Something went wrong finding a ride. Reload the page and try again.',
+  blocked: ({ ways }, to) => {
+    const needs = ways.map((w) => w.needs.map(({ type, metres: m, street }) => `${m ? `about ${distance(m)} of ` : ''}${TYPES[type][0]}${street ? ` on ${street}` : ''}`).join(' and ')).join(', or ');
+    return to ? `You can’t get to ${to} without ${needs}.` : `There’s no loop from here without ${needs}.`;
+  },
 };
+// What each road type is called in a sentence, and on the button that allows it.
+const TYPES = { some: ['streets with some traffic', 'some traffic'], lane: ['painted lane on a busy road', 'painted lanes'], busy: ['busy road with no lane', 'busy roads'],
+  gravel: ['gravel', 'gravel'], rough: ['rough trail', 'rough trail'] };
+
+/** Say why there is no ride, with a button for each change that would make one. */
+function explain(answer, by) {
+  const to = answer.stop === undefined ? spots.end : by[answer.stop]; // the place that can't be reached
+  back(PROBLEMS[answer.problem](answer, to && (to.name === ON_MAP ? 'that spot' : to.name)));
+  for (const { change, needs } of answer.ways || []) {
+    $('where').append(el('button', { type: 'button', textContent: `Allow ${needs.map(({ type }) => TYPES[type][1]).join(' and ')}`,
+      onclick: () => { Object.assign(choices, change); show(); save(); run(); } }));
+  }
+}
 
 let rides = [], chosen = 0, lit = null; // lit: the kind of road picked out on the map, or null
 
@@ -547,8 +559,7 @@ async function run() {
       prefs: Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, choices[k]])) });
     if (answer.problem) {
       if (answer.detail) console.error(answer.detail);
-      const words = PROBLEMS[answer.problem];
-      return back(typeof words === 'function' ? words(by[answer.stop].name) : words);
+      return explain(answer, by);
     }
     rides = answer.rides;
     for (const r of rides) {

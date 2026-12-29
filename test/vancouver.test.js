@@ -94,6 +94,11 @@ test('one search covers every region, closest first', () => {
   is('vancouver', VICTORIA, 1, /^Vancouver$/);
 });
 
+test('a wide gravel road that is also an easy bike route is not rough trail', () => {
+  const { rides } = ask({ start: CITY_HALL, end: [-123.0592, 49.3888], bike: 'regular' }, { hills: 0, gravel: 2 }); // Mount Fromme
+  assert.ok(rides[0].metres < 40000);
+});
+
 test('separated lanes drawn as paths of their own are called separated lanes, and shared paths are not', () => {
   const km = (g, name) => {
     const sum = [0, 0, 0, 0, 0, 0];
