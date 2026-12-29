@@ -70,6 +70,18 @@ export function directions(g, path, points) {
   });
 }
 
+/** Put stops, as { index, name }, among the steps of a ride. A turn made at a stop becomes one step with it. */
+export function withCalls(steps, points, stops) {
+  const at = measure(points), out = [...steps];
+  for (const { index, name } of stops) {
+    if (index === points.length - 1) continue;
+    const k = out.findIndex((s) => s.index >= index), turn = out[k];
+    if (turn && !turn.stop && at[turn.index] - at[index] < LOOK) out[k] = { ...turn, stop: name };
+    else out.splice(k < 0 ? out.length : k, 0, { index, turn: 0, street: '', path: false, stop: name, only: true });
+  }
+  return out;
+}
+
 /** Metres from the start to each point of a line. */
 export function measure(points) {
   const f = flat(points[0]), at = [0];
@@ -114,8 +126,13 @@ export function roadNear({ points, roads }, spot, along = 0) {
   return best;
 }
 
-/** What to do at a corner, in words. */
-export function say({ turn, street, path }) {
+/** What to do at a corner or a stop, in words. */
+export function say({ stop, only, ...step }) {
+  if (!stop) return corner(step);
+  const turn = only ? '' : corner(step);
+  return `Stop at ${stop}${turn && `, then ${turn[0].toLowerCase()}${turn.slice(1)}`}`;
+}
+function corner({ turn, street, path }) {
   const size = Math.abs(turn), side = turn < 0 ? 'left' : 'right';
   if (size > 165) return 'Turn around';
   const move = size < TURN ? `Keep ${side}` : size > SHARP ? `Sharp ${side}` : `Turn ${side}`;

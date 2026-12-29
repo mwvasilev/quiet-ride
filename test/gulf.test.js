@@ -38,6 +38,8 @@ test('there is a way from the ferry, and a loop, on every island', () => {
 
 test('a trip to another island says that the water is in the way', () => {
   assert.equal(find({ start: TRIPS.Mayne[0], end: TRIPS.Galiano[1] }).problem, 'island');
+  const stopped = find({ start: TRIPS.Mayne[0], end: TRIPS.Mayne[1], stops: [TRIPS.Mayne[1], TRIPS.Galiano[1]] });
+  assert.deepEqual([stopped.problem, stopped.stop], ['island', 1]);
 });
 
 test('only Salt Spring has roads taken for busy ones', () => {

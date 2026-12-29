@@ -147,6 +147,13 @@ export function searchAll(searches, query, near) {
   return [...homes, ...rows].slice(0, 6).map(({ name, kind, at, from }) => (searches.length > 1 ? { name, kind, at, region: searches.indexOf(from) } : { name, kind, at }));
 }
 
+/** A short name for a ride that calls at places the rider chose, in order. */
+export function titleBy(names, loop) {
+  const each = [...new Set(names)], more = each.length - 3;
+  const list = more > 0 ? [...each.slice(0, 3), `${more} more`] : each;
+  return `${loop ? 'Loop by' : 'By'} ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ` : ''}${list.at(-1)}`;
+}
+
 /** A short name for a ride, from the trails it follows and the places it passes. */
 export function titleFor(ride, points, places, { start, end, loop }) {
   const metres = (p, q) => Math.hypot((p[0] - q[0]) * 111320 * Math.cos((p[1] * Math.PI) / 180), (p[1] - q[1]) * 110574);
