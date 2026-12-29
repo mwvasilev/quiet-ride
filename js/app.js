@@ -795,6 +795,7 @@ function intro() {
   box.scrollTop = 0;
   return new Promise((done) => box.addEventListener('close', () => { choices.met = true; save(); done(); }, { once: true }));
 }
+$('intro').querySelector('.words').append(document.querySelector('.credits').cloneNode(true));
 $('intro-done').addEventListener('click', () => $('intro').close());
 for (const button of document.querySelectorAll('.about')) button.addEventListener('click', intro);
 
