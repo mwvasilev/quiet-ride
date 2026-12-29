@@ -329,3 +329,14 @@ test('the roads along a ride add up to its kinds of road, and so do its directio
   assert.equal(found.road, road);
   assert.ok(found.distance < 1);
 });
+
+test('names what stands in the way, and allowing it makes a ride', () => {
+  const HILLSIDE = [-123.3365, 48.446], POTHOLES = [-123.71317, 48.4289], prefs = { traffic: 2, busy: false, gravel: 0 };
+  const answer = ask({ start: HILLSIDE, end: POTHOLES }, prefs);
+  assert.equal(answer.problem, 'blocked');
+  const gravel = answer.ways.find((w) => w.needs.some((n) => n.type === 'gravel'));
+  assert.match(gravel.needs[0].street, /Galloping Goose/);
+  assert.ok(gravel.needs[0].metres > 5000);
+  for (const { change } of answer.ways) check(ask({ start: HILLSIDE, end: POTHOLES }, { ...prefs, ...change }));
+  assert.ok(ask({ end: [-123.235, 48.424] }).distance > 1000); // an island with no road in the data
+});

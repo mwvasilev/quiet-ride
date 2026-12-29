@@ -531,6 +531,95 @@ function pockets(g, prefs) {
   return (e) => group[g.a[e]] !== group[g.b[e]] || size[group[g.a[e]]] < POCKET;
 }
 
+/** The road or path nearest to each end that the choices allow, away from cut-off corners, or how far the first end without one is. */
+function settle(network, ask, prefs) {
+  const spots = [], inPocket = pockets(network, prefs);
+  const usable = (e) => !isWalk(network, e * 2) && (allowed(network, e * 2, prefs) || allowed(network, e * 2 + 1, prefs));
+  for (const point of ask.end ? [ask.start, ask.end] : [ask.start]) {
+    const start = point === ask.start, reach = start ? START_REACH : END_REACH;
+    let spot = nearest(network, point, usable);
+    if (spot.distance <= reach && inPocket(spot.edge)) {
+      const open = nearest(network, point, (e) => usable(e) && !inPocket(e));
+      if (open.distance <= reach) spot = open;
+    }
+    if (spot.distance > reach) return { far: { problem: start ? 'start-far' : 'end-far', distance: spot.distance } };
+    spots.push(spot);
+  }
+  return { spots };
+}
+
+// What saying yes to each road type that is off would change.
+const openings = (prefs) => Object.entries({
+  some: !prefs.some && { some: true },
+  lane: !prefs.lane && { lane: true },
+  busy: !bareBusy(prefs) && { busy: true, traffic: Math.min(prefs.traffic, 1) },
+  gravel: !prefs.gravel && { gravel: 2 },
+  rough: !prefs.rough && { rough: true },
+}).filter(([, change]) => change);
+
+/** Which of the road types that are off a stretch belongs to. */
+function barredBy(g, d) {
+  const kind = surface(g, d);
+  if (kind === ROUGH) return 'rough';
+  if (calm(g, d) === BUSY) return bikeLane(g, d) === 1 ? 'lane' : 'busy';
+  if (calm(g, d) === SOME) return 'some';
+  return 'gravel';
+}
+
+/**
+ * Why there is no ride. Tries again with the road types that are off, and says how much of each a ride can't do without.
+ *
+ * Returns { problem: 'blocked', ways: [{ change, needs: [{ type, metres, street }] }] }, with the smallest change first,
+ * or `far` when no choice would help, or { problem: 'cut-off', distance } when the map has no way through at all.
+ */
+function why(network, ask, prefs, far) {
+  if (ask.explained) return { problem: 'no-way' };
+  const open = openings(prefs);
+  const attempt = (types) => {
+    const change = Object.assign({}, ...open.filter(([type]) => types.includes(type)).map(([, c]) => c)), wide = { ...prefs, ...change };
+    if (!ask.end) return findRides(network, { ...ask, prefs: wide, tries: 6, explained: true }).rides ? { change, needs: types.map((type) => ({ type })), total: 0 } : null;
+    const { spots } = settle(network, ask, wide);
+    if (!spots) return null;
+    const { graph: g, nodes: [from, end] } = withStops(network, spots), prices = price(g, wide);
+    const barred = (d) => !allowed(g, d, prefs);
+    for (let d = 0; d < prices.cost.length; d++) if (barred(d)) prices.cost[d] *= 20; // as little as possible of what was ruled out
+    const path = chain(g, prices, ask.back ? [from, end, from] : [from, end], 1);
+    if (!path) return null;
+    const needs = {}, seen = new Set();
+    for (const d of path) {
+      if (!barred(d) || seen.has(d >> 1)) continue;
+      seen.add(d >> 1);
+      const need = needs[barredBy(g, d)] ||= { metres: 0, streets: {} }, name = streetName(g, d);
+      need.metres += metres(g, d);
+      if (name) need.streets[name] = (need.streets[name] || 0) + metres(g, d);
+    }
+    const list = Object.entries(needs).map(([type, { metres: m, streets }]) => {
+      const [street, along] = Object.entries(streets).sort((p, q) => q[1] - p[1])[0] || ['', 0];
+      return { type, metres: m, street: along > m / 2 ? street : '' };
+    });
+    return { change, needs: list, total: list.reduce((sum, x) => sum + x.metres, 0) };
+  };
+  const single = open.map(([type]) => attempt([type])).filter(Boolean).sort((p, q) => p.total - q.total);
+  if (single.length) return { problem: 'blocked', ways: single.filter((w) => w.total <= single[0].total * 3 + 100).slice(0, 2) };
+  // No one road type is enough. Start from all of them, and leave out each that turns out not to matter.
+  let types = open.map(([type]) => type), all = types.length > 1 && attempt(types);
+  if (all) {
+    for (const type of ['rough', 'busy', 'gravel', 'lane', 'some']) {
+      const fewer = types.filter((t) => t !== type), enough = fewer.length < types.length && attempt(fewer);
+      if (enough) { types = fewer; all = enough; }
+    }
+    return { problem: 'blocked', ways: [all] };
+  }
+  if (far) return far;
+  if (!ask.end) return { problem: 'no-way' };
+  const any = { ...prefs, ...Object.assign({}, ...open.map(([, c]) => c)) }, { spots } = settle(network, ask, any);
+  if (!spots) return { problem: 'no-way' };
+  const { graph: g, nodes } = withStops(network, spots), { best } = search(g, price(g, any), nodes[0]);
+  let distance = Infinity;
+  for (let v = 0; v < best.length; v++) if (best[v] < Infinity) distance = Math.min(distance, between(g, [g.lon[v] / 1e5, g.lat[v] / 1e5], ask.end));
+  return { problem: 'cut-off', distance };
+}
+
 /**
  * Up to three rides.
  *
@@ -540,28 +629,15 @@ function pockets(g, prefs) {
  * ask.prefs            see DEFAULTS
  * ask.bike             a key of BIKES
  *
- * Returns { rides, graph } or { problem }. fromEnd is how many metres from ask.end the ride gets. With tooShort, the time or distance asked for is less than any way there
+ * Returns { rides, graph } or { problem }, as why() explains it. fromEnd is how many metres from ask.end the ride gets. With tooShort, the time or distance asked for is less than any way there
  * needs, and the rides are the most direct ones instead.
  */
 export function findRides(network, ask) {
   const prefs = { ...DEFAULTS, ...ask.prefs }, bike = BIKES[ask.bike] || BIKES.regular;
-  const points = ask.end ? [ask.start, ask.end] : [ask.start], spots = [];
-  const narrowed = prefs.traffic === 2 || !prefs.busy || !prefs.lane || !prefs.some || !prefs.gravel;
-  const inPocket = pockets(network, prefs);
-  for (const point of points) {
-    const usable = (e) => !isWalk(network, e * 2) && (allowed(network, e * 2, prefs) || allowed(network, e * 2 + 1, prefs));
-    const start = point === ask.start, reach = start ? START_REACH : END_REACH;
-    let spot = nearest(network, point, usable);
-    if (spot.distance <= reach && inPocket(spot.edge)) {
-      const open = nearest(network, point, (e) => usable(e) && !inPocket(e));
-      if (open.distance <= reach) spot = open;
-    }
-    if (spot.distance > reach) return { problem: start ? 'start-far' : 'end-far' };
-    spots.push(spot);
-  }
+  const { spots, far } = settle(network, ask, prefs);
+  if (far) return why(network, ask, prefs, far);
   const { graph: g, nodes } = withStops(network, spots);
   const from = nodes[0], end = ask.end ? nodes[1] : from, to = ask.end && !ask.back ? end : from;
-  const none = { problem: narrowed ? 'no-quiet-way' : 'no-way' };
   const distance = (path) => path.reduce((sum, d) => sum + metres(g, d), 0);
   const time = (path) => path.reduce((sum, d, i) => sum + seconds(g, path, i, bike), 0);
   const total = (path, test) => path.reduce((sum, d) => sum + (test(d) ? metres(g, d) : 0), 0);
@@ -621,7 +697,7 @@ export function findRides(network, ask) {
     // Gravel is never avoided by going onto busy roads instead.
     if (mild.length && leastBusy(mild) <= leastBusy(candidates) + 300) candidates = mild;
   }
-  if (!candidates.length) return none;
+  if (!candidates.length) return why(network, ask, prefs);
 
   const rides = candidates.map((c) => {
     const ride = describe(g, c.path, bike);
