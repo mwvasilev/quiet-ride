@@ -9,6 +9,9 @@ const EARLY = 150, NOW = 40; // metres before a turn to announce it, and to say 
 const TOGETHER = 60;         // turns closer than this are given as one: "left, then right"
 const POOR = 100;            // metres of GPS error that are too many to follow a street
 
+/** Is there a ride that was cut short? */
+export const underWay = () => { try { return !!localStorage.getItem(SAVED); } catch { return false; } };
+
 const $ = (id) => document.getElementById(id);
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const aloud = (step) => say({ ...step, street: step.street.split(' - ')[0] }); // some streets have a second name in another script
