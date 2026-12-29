@@ -1,23 +1,31 @@
 import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
 
-// The kinds of road, in the order that look() in js/finder.js numbers them. The results list uses the same colours.
-export const KINDS = [
-  { name: 'Path or trail', color: '#12805f' },
-  { name: 'Separated lane', color: '#12a5b5' },
-  { name: 'Painted lane', color: '#7a52cc' },
-  { name: 'Quiet street', color: '#86c440' },
-  { name: 'Some traffic', color: '#f2b01e' },
-  { name: 'Busy, no lane', color: '#d6452b' },
-];
+// The two looks. Metal mode is the dark one: its map is nearly black, so its road colours are brighter.
+// kinds: one colour for each of KINDS, below.
+const LOOKS = {
+  lemon: { kinds: ['#12805f', '#12a5b5', '#7a52cc', '#86c440', '#f2b01e', '#d6452b'],
+    land: '#f1f1ea', farm: '#eaedd6', wood: '#d3e4c6', green: '#d9eacb', beach: '#f3e7bf', water: '#b5dbe9',
+    service: '#fff', edge: '#d8d8cd', street: '#fff', collector: '#fff', far: '#fff', main: '#f8e9c3', path: '#74ab8c',
+    street_name: '#5c6b66', nature: '#3c7a4c', area: '#566b66', town: '#14302b', halo: '#fffffa',
+    other: '#8d9692', outline: '#14302b', faded: '#5f6f6a', loose: '#fff', arrow: '#fff', back: '#2272d6' },
+  metal: { kinds: ['#2fbf8c', '#35d3e6', '#b08cff', '#b9f06a', '#ffb000', '#ff4a30'],
+    land: '#171615', farm: '#1c1d18', wood: '#1a2219', green: '#1c251a', beach: '#2a2619', water: '#070d12',
+    service: '#2a2826', edge: '#0d0c0c', street: '#35322f', collector: '#403c38', far: '#4a4540', main: '#5a5046', path: '#4f8a6c',
+    street_name: '#aaa59b', nature: '#86b08c', area: '#aaa59b', town: '#f4f1ea', halo: '#0d0c0c',
+    other: '#8a857c', outline: '#000', faded: '#8a857c', loose: '#000', arrow: '#000', back: '#6cb0ff' },
+};
+// The kinds of road, in the order that look() in js/finder.js numbers them. The page uses the same colours as the map.
+export const KINDS = ['Path or trail', 'Separated lane', 'Painted lane', 'Quiet street', 'Some traffic', 'Busy, no lane']
+  .map((name, k) => ({ name, color: `var(--road-${k})` }));
 const RIDE_ZOOM = 16.4; // about 400 m of road ahead on a phone
 const FONT = ['Figtree', 'sans-serif'];
-const text = (color, halo = '#fffffa') => ({ 'text-color': color, 'text-halo-color': halo, 'text-halo-width': 1.6 });
 const wide = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
-const color = ['match', ['get', 'level'], ...KINDS.slice(1).flatMap((k, i) => [i + 1, k.color]), KINDS[0].color];
+const byKind = ({ kinds }) => ['match', ['get', 'level'], ...kinds.slice(1).flatMap((color, i) => [i + 1, color]), kinds[0]];
 const empty = { type: 'FeatureCollection', features: [] };
 
 // Every region's map, one on top of the other, so that all of them can be seen and tapped. Only the parts in view are downloaded.
-function style(regions) {
+function style(regions, c) {
+  const color = byKind(c), text = (color) => ({ 'text-color': color, 'text-halo-color': c.halo, 'text-halo-width': 1.6 });
   const each = regions.map((r, i) => ({ source: `base${i}`, url: r.map }));
   const roads = (id, filter, color, width, more = {}) => ({ id, type: 'line', source: 'base', 'source-layer': 'roads', filter,
     layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, ...more } });
@@ -36,49 +44,49 @@ function style(regions) {
       lit: { type: 'geojson', data: empty },
     },
     layers: [
-      { id: 'land', type: 'background', paint: { 'background-color': '#f1f1ea' } },
-      green('farm', '#eaedd6'), green('wood', '#d3e4c6'), green('green', '#d9eacb'), green('beach', '#f3e7bf'),
-      { id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-color': '#b5dbe9' } },
-      roads('service', ['==', 'r', 1], '#fff', wide(14, 1, 18, 6)),
-      roads('edge', ['>=', 'r', 2], '#d8d8cd', wide(11, 0.8, 14, 4.2, 18, 20)),
-      roads('local', ['==', 'r', 2], '#fff', wide(12, 0.6, 14, 2.8, 18, 17)),
-      roads('collector', ['==', 'r', 3], '#fff', wide(11, 1, 14, 4, 18, 20)),
-      roads('main', ['>=', 'r', 4], ['interpolate', ['linear'], ['zoom'], 11, '#fff', 14, '#f8e9c3'], wide(8, 0.6, 11, 1.6, 14, 5, 18, 24)),
-      roads('paths', ['==', 'r', 0], '#74ab8c', wide(12, 0.8, 14, 1.5, 18, 4), { 'line-dasharray': [2, 1.6] }),
+      { id: 'land', type: 'background', paint: { 'background-color': c.land } },
+      ...['farm', 'wood', 'green', 'beach'].map((k) => green(k, c[k])),
+      { id: 'water', type: 'fill', source: 'base', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+      roads('service', ['==', 'r', 1], c.service, wide(14, 1, 18, 6)),
+      roads('edge', ['>=', 'r', 2], c.edge, wide(11, 0.8, 14, 4.2, 18, 20)),
+      roads('local', ['==', 'r', 2], c.street, wide(12, 0.6, 14, 2.8, 18, 17)),
+      roads('collector', ['==', 'r', 3], c.collector, wide(11, 1, 14, 4, 18, 20)),
+      roads('main', ['>=', 'r', 4], ['interpolate', ['linear'], ['zoom'], 11, c.far, 14, c.main], wide(8, 0.6, 11, 1.6, 14, 5, 18, 24)),
+      roads('paths', ['==', 'r', 0], c.path, wide(12, 0.8, 14, 1.5, 18, 4), { 'line-dasharray': [2, 1.6] }),
       // Every road by its kind, when that is switched on. Quiet streets are thin, or they would hide the rest.
       { id: 'streets', type: 'line', source: 'streets', minzoom: 11.5, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': wide(11, 0.5, 14, 2, 18, 9) } },
       { id: 'network', type: 'line', source: 'network', layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': wide(10, 1, 14, 3.4, 18, 12) } },
       { id: 'street-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 14, filter: ['all', ['!=', 'n', ''], ['!=', 'r', 1]],
-        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text('#5c6b66') },
-      labels('nature', ['==', 'w', 4], 12.5, '#3c7a4c', { 'text-padding': 12 }),
-      labels('areas', ['in', 'w', 2, 3], 13.5, '#566b66', { 'text-padding': 8 }),
-      labels('towns', ['<=', 'w', 1], 17, '#14302b'),
+        layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text(c.street_name) },
+      labels('nature', ['==', 'w', 4], 12.5, c.nature, { 'text-padding': 12 }),
+      labels('areas', ['in', 'w', 2, 3], 13.5, c.area, { 'text-padding': 8 }),
+      labels('towns', ['<=', 'w', 1], 17, c.town),
       // The ride goes over the place names, whose outlines would otherwise break it up.
-      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8d9692', 'line-width': 2.5, 'line-opacity': 0.75 } },
+      { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.other, 'line-width': 2.5, 'line-opacity': 0.75 } },
       // The part someone tapped gets a wide white border, which leaves its own colour to be read.
-      ...[['lit-edge', '#14302b', 22], ['lit', '#fff', 17]].map(([id, color, width]) => ({ id, type: 'line', source: 'lit',
+      ...[['lit-edge', c.outline, 22], ['lit', '#fff', 17]].map(([id, color, width]) => ({ id, type: 'line', source: 'lit',
         layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width } })),
-      { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 9 } },
+      { id: 'ride-edge', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.outline, 'line-width': 9 } },
       { id: 'ride', type: 'line', source: 'ride', filter: ['has', 'level'], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': color, 'line-width': 5 } },
       // Drawn only while one kind of road is picked out: the rest of the ride fades, and short stretches stay easy to spot.
-      { id: 'ride-lit-edge', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#14302b', 'line-width': 13 } },
+      { id: 'ride-lit-edge', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.outline, 'line-width': 13 } },
       { id: 'ride-lit', type: 'line', source: 'ride', filter: ['==', 'level', -1], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': color, 'line-width': 8 } },
-      { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.4] } },
-      { id: 'back', type: 'line', source: 'back', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2272d6', 'line-width': 4, 'line-dasharray': [0.1, 2] } },
+      { id: 'loose', type: 'line', source: 'ride', filter: ['has', 'loose'], minzoom: 12.5, paint: { 'line-color': c.loose, 'line-width': 2, 'line-dasharray': [1, 1.4] } },
+      { id: 'back', type: 'line', source: 'back', layout: { 'line-cap': 'round' }, paint: { 'line-color': c.back, 'line-width': 4, 'line-dasharray': [0.1, 2] } },
       { id: 'ways', type: 'symbol', source: 'ride', filter: ['has', 'level'], minzoom: 13.5,
-        layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-image': 'arrow', 'icon-size': 0.5, 'icon-allow-overlap': true } },
+        layout: { 'symbol-placement': 'line', 'symbol-spacing': 110, 'icon-size': 0.5, 'icon-allow-overlap': true, 'icon-image': 'arrow' } },
     ],
   };
   style.layers = style.layers.flatMap((layer) => (layer.source === 'base' ? each.map(({ source }) => ({ ...layer, id: `${layer.id}-${source}`, source })) : [layer]));
   return style;
 }
 
-// A small white arrow that shows which way round to ride.
-function arrow() {
+// A small arrow that shows which way round to ride.
+function arrow(color) {
   const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), x = canvas.getContext('2d');
-  x.strokeStyle = '#fff';
+  x.strokeStyle = color;
   x.lineWidth = 6;
   x.lineCap = x.lineJoin = 'round';
   x.beginPath();
@@ -91,12 +99,15 @@ function arrow() {
 
 const feature = (points, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: points } });
 
-export async function createMap(regions, region, { onPick, onChoose }) {
+export async function createMap(regions, region, { onPick, onChoose, look }) {
+  let colours = LOOKS[look], litKind = null; // litKind: the kind of road picked out along the ride
+  const paintPage = () => colours.kinds.forEach((color, k) => document.documentElement.style.setProperty(`--road-${k}`, color));
+  paintPage();
   await document.fonts.load('600 14px Figtree').catch(() => {});
   maplibregl.setWorkerUrl(new URL('../vendor/maplibre/maplibre-gl-worker.mjs', import.meta.url).href);
   maplibregl.addProtocol('pmtiles', new window.pmtiles.Protocol().tile);
   const [w, s, e, n] = [0, 1, 2, 3].map((k) => Math[k < 2 ? 'min' : 'max'](...regions.map((r) => r.bbox[k])));
-  const map = new maplibregl.Map({ container: 'map', style: style(regions), center: region.center, zoom: 11.6, minZoom: 9, maxZoom: 18,
+  const map = new maplibregl.Map({ container: 'map', style: style(regions, colours), center: region.center, zoom: 11.6, minZoom: 9, maxZoom: 18,
     maxBounds: [[w - 0.25, s - 0.2], [e + 0.25, n + 0.2]], dragRotate: false, pitchWithRotate: false, attributionControl: false });
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
@@ -134,7 +145,7 @@ export async function createMap(regions, region, { onPick, onChoose }) {
   };
   // With north up the way ahead can be on any side, so keep them midway between the turn and the bar.
   const midway = () => (document.getElementById('turn').offsetHeight + document.getElementById('ride-bar').offsetTop - map.getContainer().clientHeight) / 2;
-  const loaded = new Promise((done) => map.once('load', () => { map.addImage('arrow', arrow()); done(); }));
+  const loaded = new Promise((done) => map.once('load', () => { map.addImage('arrow', arrow(colours.arrow)); done(); }));
 
   // Not while riding, when only the way ahead matters.
   let coloured = false, drawn = false; // drawn: whether a ride is on the map
@@ -198,17 +209,31 @@ export async function createMap(regions, region, { onPick, onChoose }) {
     async showOnly(kind) {
       await loaded;
       const on = kind !== null;
+      litKind = kind;
       for (const id of ['streets', 'network']) {
         map.setFilter(id, on ? ['==', 'level', kind] : null);
         map.setPaintProperty(id, 'line-opacity', on || !drawn ? 1 : 0.6); // a chosen ride has to stand out
       }
       for (const id of ['ride-lit-edge', 'ride-lit']) map.setFilter(id, ['==', 'level', on ? kind : -1]);
       map.setPaintProperty('ride-edge', 'line-opacity', on ? 0 : 1);
-      map.setPaintProperty('ride', 'line-color', on ? '#5f6f6a' : color);
+      map.setPaintProperty('ride', 'line-color', on ? colours.faded : byKind(colours));
       map.setPaintProperty('ride', 'line-width', on ? 3 : 5);
       map.setPaintProperty('others', 'line-opacity', on ? 0 : 0.75);
       map.setLayoutProperty('loose', 'visibility', on ? 'none' : 'visible');
     },
+    /** Change between the looks, keeping whatever is drawn. */
+    async look(name) {
+      colours = LOOKS[name];
+      paintPage();
+      await loaded;
+      if (colours !== LOOKS[name]) return; // changed again since
+      for (const { id, paint } of style(regions, colours).layers) {
+        for (const [property, value] of Object.entries(paint || {})) if (property.endsWith('-color')) map.setPaintProperty(id, property, value);
+      }
+      if (litKind !== null) map.setPaintProperty('ride', 'line-color', colours.faded);
+      map.updateImage('arrow', arrow(colours.arrow));
+    },
+    loaded,
     /** A dotted line between two points, for getting back to the ride. */
     async wayBack(points) {
       await loaded;

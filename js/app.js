@@ -46,6 +46,28 @@ function save() {
   try { localStorage.setItem(SAVED, JSON.stringify(choices)); } catch { /* private browsing */ }
 }
 
+// Metal mode is the dark look. It follows the phone's own setting, until the button on the map says otherwise.
+const night = matchMedia('(prefers-color-scheme: dark)');
+const look = () => choices.look || (night.matches ? 'metal' : 'lemon');
+const findLabel = () => (look() === 'metal' ? 'Summon rides' : 'Find rides');
+function dress() {
+  const metal = look() === 'metal';
+  document.documentElement.dataset.look = look();
+  document.querySelector('meta[name=theme-color]').content = metal ? '#0d0c0c' : '#ffd91a';
+  $('metal').setAttribute('aria-pressed', metal);
+  if (!$('find').disabled) $('find').textContent = findLabel();
+  map?.look(look());
+}
+$('metal').addEventListener('click', () => {
+  const next = look() === 'metal' ? 'lemon' : 'metal';
+  if (next === (night.matches ? 'metal' : 'lemon')) delete choices.look;
+  else choices.look = next;
+  save();
+  dress();
+});
+night.addEventListener('change', dress);
+dress();
+
 function show() {
   for (const name of ['traffic', 'hills', 'scenic', 'gravel']) form.elements[name].value = choices[name];
   if (choices.traffic === 2) choices.busy = false;
@@ -472,7 +494,7 @@ async function run() {
   } finally {
     button.disabled = false;
     if ($('more')) $('more').disabled = false;
-    button.textContent = 'Find rides';
+    button.textContent = findLabel();
   }
 }
 
@@ -618,7 +640,7 @@ function hill(r) {
   const w = 360, h = 54, heights = r.profile.map(([, y]) => y), low = Math.min(...heights), high = Math.max(low + 30, ...heights);
   const points = r.profile.map(([x, y]) => `${((x / r.metres) * w).toFixed(1)},${(h - 4 - ((y - low) / (high - low)) * (h - 8)).toFixed(1)}`);
   const box = el('div');
-  box.innerHTML = `<svg class="hill" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Height along the ride"><path d="M0,${h}L${points.join('L')}L${w},${h}Z" fill="#cfe0d8"/><path d="M${points.join('L')}" fill="none" stroke="#0f5c46" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  box.innerHTML = `<svg class="hill" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Height along the ride"><path d="M0,${h}L${points.join('L')}L${w},${h}Z" class="under"/><path d="M${points.join('L')}" class="line" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
   box.append(el('p', { className: 'fine', textContent: `${Math.round(r.up)} m of climbing, between ${Math.round(low)} and ${Math.round(Math.max(...heights))} m above the sea.${r.steep >= 30 ? ` ${distance(r.steep)} is steeper than 6%.` : ' None of it steeper than 6%.'}` }));
   return box;
 }
@@ -646,7 +668,9 @@ function download(r) {
   map = await createMap(regions, region, {
     onPick: (which, at) => { if (form.hidden) back(); setSpot(which, { at, name: 'Spot on the map' }); },
     onChoose: (i) => pick(i),
+    look: look(),
   });
+  map.loaded.then(() => { $('hello').className = 'done'; });
   list = directionsList({ distance });
   ride = rideScreen({ map, list, distance, duration,
     voice: { get: () => choices.voice, set: (on) => { choices.voice = on; save(); } },
@@ -665,4 +689,4 @@ function download(r) {
   if (here && inside(here) && !spots.start && $('ride').hidden) map.go(here, 13);
   else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
   if (problem.startsWith('You’re outside')) say(problem);
-})().catch((error) => { console.error(error); say('The map didn’t load. Check your connection and reload the page.'); });
+})().catch((error) => { console.error(error); $('hello').className = 'done'; say('The map didn’t load. Check your connection and reload the page.'); });

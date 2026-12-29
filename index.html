@@ -2,17 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Quiet ride</title>
+<title>Lemon Squeezy</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Plan an easy bike ride on calm streets and trails, by destination, time or distance.">
-<meta name="theme-color" content="#0f5c46">
+<meta name="theme-color" content="#ffd91a">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="brand/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Lemon Squeezy">
 <link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
+<script>
+// Before anything is drawn, so that metal mode doesn't start with a yellow flash. js/app.js takes over from here.
+{ let look; try { look = JSON.parse(localStorage.getItem('quiet-ride-choices'))?.look; } catch { /* private browsing */ }
+  document.documentElement.dataset.look = look || (matchMedia('(prefers-color-scheme: dark)').matches ? 'metal' : 'lemon'); }
+</script>
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
+<div id="hello" aria-hidden="true"><i class="logo"></i><i class="bike"></i></div>
+<i id="brand" aria-hidden="true"></i>
+<button id="metal" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M12 8v12M6.8 11l10.4 6M6.8 17l10.4-6"/><path class="horn" d="M8.6 8.2C5.4 7.6 4 5 5 1.6 1.4 4.2 1.7 9.5 6 11.4ZM15.4 8.2C18.6 7.6 20 5 19 1.6 22.6 4.2 22.3 9.5 18 11.4Z"/></svg>Metal mode</button>
 <button id="change" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Change</button>
 <div id="colours"><button id="colours-on" type="button" aria-pressed="false"><i></i><i></i><i></i>Colour roads</button><ul id="colours-key" hidden></ul></div>
 <button id="locate" type="button" aria-label="Show where I am">
@@ -45,7 +55,7 @@
   <div id="picking" hidden><b id="picking-what" role="status"></b><button type="button" class="quiet" id="picking-stop">Cancel</button></div>
   <div id="resume" hidden><b>You have a ride under way</b><button type="button" class="main" id="carry-on">Carry on</button><button type="button" class="quiet" id="drop">End it</button></div>
   <form id="plan" autocomplete="off">
-    <h1 class="sr">Quiet ride</h1>
+    <h1 class="sr">Lemon Squeezy</h1>
     <div class="ends">
       <div class="field">
         <label for="start">From</label>
