@@ -1,11 +1,11 @@
 @font-face{font-family:"New Rocker";src:url(../vendor/new-rocker.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Figtree;src:url(../vendor/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{color-scheme:light;--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23566b66' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");--ink:#1c3527;--soft:#566656;--line:#e4e3d2;--fill:#f5f3e4;--paper:#fff;--land:#f1f1ea;
+:root{color-scheme:light;--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 9l4 4 8-10' fill='none' stroke='%231f3d2b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23566b66' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");--ink:#1c3527;--soft:#566656;--line:#e4e3d2;--fill:#f5f3e4;--paper:#fff;--land:#f1f1ea;
  --sign:#1f3d2b;--trace:#1f3d2b;--under:#dfe5cf;--main:#ffd91a;--on-main:#1c3527;--note:#fdf1d2;--off:#b9c5b8;--here:#fff6c4;--lost:#9c3a12;--on-lost:#fff;
  --hello:#ffd91a;--logo:url(../brand/lemon.svg);--badge:url(../brand/lemon-line.svg);--bike:url(../brand/bike-lemon.svg);
  --sheet:56%}
 /* Metal mode. js/map.js holds the colours of the map and of the kinds of road, for both looks. */
-[data-look=metal]{color-scheme:dark;--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aaa59b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+[data-look=metal]{color-scheme:dark;--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 9l4 4 8-10' fill='none' stroke='%23ff5a6e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aaa59b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
  --ink:#f4f1ea;--soft:#aaa59b;--line:#3a3836;--fill:#24221f;--paper:#0d0c0c;--land:#171615;
  --sign:#b3122a;--trace:#ff5a6e;--under:#3a1218;--main:#b3122a;--on-main:#fff;--note:#33290c;--off:#55514c;--here:#33141a;--lost:#ffb000;--on-lost:#111;
  --hello:#0b0b0c;--logo:url(../brand/metal.svg);--badge:var(--logo);--bike:url(../brand/bike-metal.svg)}
@@ -18,7 +18,7 @@ body{font:16px/1.4 Figtree,system-ui,sans-serif;color:var(--ink);background:var(
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid #f2b01e;outline-offset:2px}
+:focus-visible{outline:3px solid #f2b01e;outline-offset:1px}
 
 #map{position:absolute;inset:0 0 calc(var(--sheet) - 16px) 0}
 #sheet{position:absolute;inset:auto 0 0 0;height:var(--sheet);background:var(--paper);border-radius:18px 18px 0 0;
@@ -27,12 +27,16 @@ button{cursor:pointer;touch-action:manipulation}
  box-shadow:0 1px 6px rgb(20 48 43/.3);display:grid;place-items:center;padding:0}
 #locate svg,#change svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The name, on the start screen only. */
-#brand{position:absolute;pointer-events:none;left:12px;top:calc(32px + env(safe-area-inset-top));width:172px;height:44px;border-radius:22px;background:var(--badge) no-repeat center 60%/142px #ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.3)}
-#metal{position:absolute;left:12px;bottom:calc(var(--sheet) + 12px);display:flex;align-items:center;gap:7px;height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);padding:0 15px 0 11px;font-weight:600;font-size:15px}
-#metal svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.5}
-#metal .horn{fill:currentColor;stroke:none}
-#metal[aria-pressed=true]{background:var(--ink);color:var(--paper)}
-body:has(#results:not([hidden])) :is(#brand,#metal),.picking :is(#brand,#metal),body:has(#types:not([hidden])) #brand{display:none}
+/* On a phone it sits on the map, and tapping it changes the look. On a wide screen it heads the panel instead. */
+#brand{position:absolute;left:12px;top:calc(38px + env(safe-area-inset-top));width:126px;height:32px;border:0;border-radius:16px;background:var(--badge) no-repeat center 60%/104px #ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.3)}
+#brand::after{content:"";position:absolute;inset:-8px} /* easier to tap than it looks */
+body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hidden])) #brand{display:none}
+#name,#look{display:none}
+#look{align-items:center;gap:7px;min-height:44px;margin:auto 0 0 -4px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--soft);font-size:15px;align-self:flex-start}
+#look:hover{color:var(--ink)}
+#look svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.5}
+#look .horn{fill:currentColor;stroke:none}
+[data-look=metal] #look .horns,[data-look=lemon] #look .slice{display:none}
 /* The opening screen, until the map is drawn. It leaves by itself after a while, in case the map never comes. */
 #hello{position:absolute;z-index:9;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:48px;background:var(--hello);animation:leave .3s 8s both}
 #hello.done{animation:leave .3s .5s both}
@@ -84,18 +88,28 @@ legend{padding:0;font-weight:600;margin-bottom:6px}
 .amount{display:flex;align-items:center;gap:12px;min-height:44px}
 #amount{font-size:19px;font-weight:700;white-space:nowrap;min-width:92px}
 input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
-#pace{appearance:none;flex:none;border:0;border-radius:11px;height:44px;padding:0 21px 0 9px;font-size:16px;font-weight:500;background:var(--fill) var(--down) no-repeat right 7px center/10px}
-#pace:has(~#amount[hidden]){flex:1}
+#pace-menu{flex:none;border:0;border-radius:11px;height:44px;padding:0 21px 0 9px;font-size:16px;font-weight:500;background:var(--fill) var(--down) no-repeat right 7px center/10px}
+#pace-menu:has(~#amount[hidden]){flex:1}
 #pace:not([hidden])~#amount{min-width:0;font-size:17px}
 #whole{margin:0 2px 6px}
 #unit{margin-left:auto;white-space:nowrap}
-/* Each button shows what is set now. The menus are the phone's own; under 16px an iPhone would zoom in to open them. */
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips>*{flex:1 1 auto;max-width:100%;appearance:none;border:0;border-radius:11px;height:44px;padding:0 21px 0 9px;font-size:16px;font-weight:500;text-align:left;white-space:nowrap;
+/* Each button shows what is set now. js/menu.js makes the menus. */
+.data{display:none!important}
+.menu{display:grid;align-items:center;justify-items:start;text-align:left;white-space:nowrap}
+.menu>*{grid-area:1/1;font-style:normal}
+.menu>i{visibility:hidden}
+.menu-list{position:fixed;z-index:7;display:grid;gap:2px;padding:6px;border-radius:14px;background:var(--paper);box-shadow:0 0 0 1px var(--line),0 8px 28px rgb(0 0 0/.28)}
+.menu-list button{min-height:44px;border:0;border-radius:9px;background:none;padding:0 16px 0 36px;font-size:16px;text-align:left;white-space:nowrap}
+.menu-list button:is(:hover,:focus){background-color:var(--fill);outline:0}
+.menu-list button:focus-visible{outline:2px solid #f2b01e;outline-offset:-2px}
+.menu-list [aria-selected=true]{font-weight:700;background:var(--tick) no-repeat 11px center/15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:6px} /* room for the outline above the bar that follows */
+.chips>*{flex:1 1 auto;max-width:100%;border:0;border-radius:11px;height:44px;padding:0 21px 0 9px;font-size:16px;font-weight:500;text-align:left;white-space:nowrap;
  background:var(--fill) var(--down) no-repeat right 7px center/10px}
 #roads[aria-expanded=true]{background-color:var(--sign);background-image:none;color:#fff}
-#trip{appearance:none;flex:none;border:0;border-radius:9px;height:34px;padding:0 21px 0 9px;font-size:16px;font-weight:500;background:var(--fill) var(--down) no-repeat right 7px center/10px}
-#types{margin-top:8px}
+#trip-menu{flex:none;border:0;border-radius:9px;height:34px;padding:0 21px 0 9px;font-size:16px;font-weight:500;background:var(--fill) var(--down) no-repeat right 7px center/10px}
+#types{margin-top:2px}
+#plan .go{padding-top:4px}
 #types>.switch:first-child{border-top:0}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:50px;border-top:1px solid var(--line);padding:6px 0}
 .switch small{display:block;color:var(--soft);font-size:14px}
@@ -160,7 +174,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #resume .main{margin-top:8px}
 
 /* Riding: big and plain, to be read at a glance from a handlebar. */
-.riding :is(#sheet,#locate,#colours,#change,#brand,#metal,.pin.me){display:none!important}
+.riding :is(#sheet,#locate,#colours,#change,#brand,.pin.me){display:none!important}
 #turn{position:absolute;inset:0 0 auto 0;display:flex;align-items:center;gap:14px;background:var(--sign);color:#fff;
  padding:calc(12px + env(safe-area-inset-top)) 18px 14px;box-shadow:0 2px 14px rgb(20 48 43/.3)}
 #turn.off{background:var(--lost);color:var(--on-lost)}
@@ -219,9 +233,9 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
  & #amount{font-size:23px}
  & #cards b{font-size:20px;letter-spacing:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
- & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#metal,#colours-on,#colours-key,#pace,#trip,.field ul,#ride button){border-radius:3px}
- & :is(#locate,#change,#metal,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
- & #brand{top:calc(12px + env(safe-area-inset-top));width:136px;height:84px;border-radius:3px;background:var(--badge) no-repeat center/118px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
+ & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
+ & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
+ & #brand{top:calc(12px + env(safe-area-inset-top));width:92px;height:57px;border-radius:3px;background:var(--badge) no-repeat center/80px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
  & .maplibregl-popup-tip{border-top-color:var(--paper);border-bottom-color:var(--paper)}
 }
 
@@ -229,11 +243,20 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
  #map{inset:0 0 0 400px}
  #sheet{inset:0 auto 0 0;width:400px;height:100%;border-radius:0;padding-top:20px}
  #locate{bottom:32px}
- #change,#brand,#metal{left:412px}
- #metal{bottom:32px}
+ #change,#brand{left:412px}
+}
+/* Room for the name at the top of the panel, and for changing the look at its foot. */
+@media(min-width:760px) and (min-height:481px){
+ #brand{display:none}
+ #sheet{display:flex;flex-direction:column}
+ #sheet>*{flex:none}
+ #name{display:block;width:232px;height:44px;margin:2px auto 16px;background:var(--badge) no-repeat center/contain}
+ [data-look=metal] #name{width:216px;height:126px;margin-top:-6px}
+ #look{display:flex}
+ .picking #look{display:none}
 }
 /* A phone on its side. An open keyboard also makes the page short, so an upright phone must not match: hence min-width. */
-@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate,#metal{bottom:32px}#change,#brand,#metal{left:calc(50% + 12px)}}
+@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}#change,#brand{left:calc(50% + 12px)}}
 @media(max-width:759px){
  /* As tall as the settings need, and never more than most of the screen. js/app.js measures --plan. */
  body:has(#plan:not([hidden])){--sheet:min(calc(var(--plan,300px) + 10px),80%)}
@@ -249,7 +272,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
  body.typing:has(#plan){--sheet:16px} /* the map runs 16px under the sheet, so this is none */
  .typing #sheet:has(#plan){inset:var(--pan,0px) 0 auto 0;height:auto;overflow:visible;border-radius:0 0 18px 18px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;box-shadow:0 2px 16px rgb(20 48 43/.2)}
  .typing #plan>:not(h1,.ends),.typing #resume,.typing #locate{display:none}
- body.typing:has(#plan:not([hidden])) :is(#brand,#metal){display:none}
+ body.typing:has(#plan:not([hidden])) #brand{display:none}
  .typing .field ul{max-height:min(320px,calc(var(--seen,100vh) - 124px))}
  .typing .maplibregl-ctrl-top-right{display:none}
 }
