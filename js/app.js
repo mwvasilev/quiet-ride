@@ -818,6 +818,7 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
     look: look(),
   });
   map.loaded.then(() => { $('hello').className = 'done'; });
+  $('hello').addEventListener('animationend', (event) => { if (event.animationName === 'leave') $('hello').hidden = true; }); // or its wheels would turn for ever, unseen
   list = directionsList({ distance });
   ride = rideScreen({ map, list, distance, duration,
     voice: { get: () => choices.voice, set: (on) => { choices.voice = on; save(); } },
