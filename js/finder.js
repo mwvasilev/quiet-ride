@@ -1,7 +1,7 @@
 // Finds rides. Everything here runs on the phone; nothing about the ride is sent anywhere.
 import {
   AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, LANE_GAP, HOP, PAVED, GRAVEL, ROUGH, UNKNOWN,
-  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, canRide, isWalk, isBeside, isLink, isHeavy, isPath, isTrail, isRoute, isSeparated,
+  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, canRide, isWalk, isBeside, isHighway, isLink, isHeavy, isPath, isTrail, isRoute, isSeparated,
   streetName, shape, between, nearest, withStops,
 } from './graph.js';
 
@@ -23,6 +23,7 @@ const TRAFFIC = [
   { [AWAY]: 1, [QUIET]: 1.12, [SOME]: 2, [BUSY]: 7, lane: 0.25, crossMarked: 40, crossBare: 130 },
   { [AWAY]: 1, [QUIET]: 1.12, [SOME]: 2.4, [BUSY]: 7, lane: 0.25, crossMarked: 40, crossBare: 150 },
 ];
+const HIGHWAY = [1.5, 2.5, 2.5]; // times dearer than a busy street, so that a hilly trail beats an easy highway
 const HILLS = [{ up: 4, steep: 0.2 }, { up: 25, steep: 2.5 }, { up: 60, steep: 7 }];
 const SCENIC = [0, 0.4, 1.1];
 const GRAVEL_COST = [Infinity, 1.3, 1.05], TRAIL_GRAVEL_COST = 1.05;
@@ -56,6 +57,7 @@ export function price(g, prefs) {
   for (let d = 0; d < cost.length; d++) {
     if (!allowed(g, d, prefs)) { cost[d] = Infinity; continue; }
     let each = t[calm(g, d)];
+    if (isHighway(g, d) && calm(g, d) === BUSY) each *= HIGHWAY[prefs.traffic];
     if (bikeLane(g, d) === 1 && each > 1.2) each = 1 + (each - 1) * t.lane;
     if (isRoute(g, d) && (calm(g, d) === QUIET || calm(g, d) === SOME)) each *= SIGNED;
     if (isBeside(g, d)) each += 0.12;

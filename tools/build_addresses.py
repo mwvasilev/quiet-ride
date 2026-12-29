@@ -27,6 +27,7 @@ PLACE = ["BG_LATITUDE", "BG_LONGITUDE", "BF_REPPOINT_LATITUDE", "BF_REPPOINT_LON
 TEXT = ["CIVIC_NO", "CIVIC_NO_SUFFIX", "OFFICIAL_STREET_NAME", "OFFICIAL_STREET_TYPE", "OFFICIAL_STREET_DIR",
         "CSD_ENG_NAME", "CSD_TYPE_ENG_CODE", "MAIL_MUN_NAME"]
 MUNICIPALITY = {"CY", "DM", "T", "VL"}  # the rest are reserves and unincorporated areas, better known by their mailing city
+# So are the municipalities that a region lists under "mailing": people say Chemainus and Crofton, not North Cowichan.
 
 streets = collections.defaultdict(dict)
 with zipfile.ZipFile(path) as z:
@@ -43,7 +44,7 @@ with zipfile.ZipFile(path) as z:
                 continue
             # "W 41st Ave" is how people write it, not "41st Ave W".
             whole = " ".join(filter(None, (side, street, kind)))
-            town = city if sort in MUNICIPALITY else mail.title()
+            town = city if sort in MUNICIPALITY and city not in conf.get("mailing", ()) else mail.title()
             streets[whole, town].setdefault((int(number), suffix or ""), (round(y * 1e5), round(x * 1e5)))
 
 # A few homes have no town in the register. They get the one of the closest home that has.

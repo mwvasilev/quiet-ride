@@ -52,6 +52,7 @@ DRIVE = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified"
 PAVED = {"asphalt", "paved", "concrete", "concrete:plates", "concrete:lanes", "paving_stones", "bricks", "brick",
          "wood", "metal", "chipseal", "rubber"}
 SMOOTH_GRAVEL = {"compacted", "fine_gravel", "gravel", "pebblestone", "unpaved"}
+DIRT = {"ground", "dirt", "earth", "grass", "mud", "sand", "rock", "woodchips"}
 SURF_PAVED, SURF_GRAVEL, SURF_ROUGH, SURF_UNKNOWN = range(4)
 ALLOWED = {"yes", "designated", "permissive", "official"}
 CLOSED = {"no", "private", "customers", "delivery", "permit", "military", "agricultural", "forestry"}
@@ -71,6 +72,9 @@ def surface_of(tags):
         return SURF_PAVED
     if surface in SMOOTH_GRAVEL:
         return SURF_GRAVEL
+    # Bridge decks come in every material, from "wood;metal_grid" to "fibre_reinforced_polymer_grate". Only a dirt one is rough.
+    if surface and tags.get("bridge", "no") != "no" and not DIRT & set(surface.replace(",", ";").split(";")):
+        return SURF_PAVED
     if surface:
         return SURF_ROUGH
     if kind == "track":
@@ -153,6 +157,12 @@ def oneway(tags):
     if value == "-1":
         return False, True
     return True, value not in ("yes", "1", "true")
+
+
+def is_highway(kind, limit):
+    """A road like the Malahat, much worse to ride along than a busy street in town."""
+    limit = limit.split()[0]
+    return kind in ("motorway", "trunk") and not (limit.isdigit() and int(limit) < 70) or limit.isdigit() and int(limit) >= 80
 
 
 def estimate(tags):
@@ -472,7 +482,7 @@ def is_junction(i):
 
 
 class Edge:
-    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy trail rail route".split()
+    __slots__ = "a b pts xy kind mode fwd back cat lane surf name count scenic water beside link limit heavy trail rail route fast".split()
 
 
 OLD_RAIL = {"abandoned", "disused", "razed"}
@@ -506,6 +516,7 @@ for t, ids, mode in ways:
         e.rail = kind not in DRIVE and (t.get("railway") in OLD_RAIL or name in rail_names)
         e.route = t["signed"] and kind in DRIVE
         e.limit = t.get("maxspeed", "?")
+        e.fast = is_highway(kind, e.limit)
         e.link = kind == "service" and t.get("service") in ("driveway", "parking_aisle", "alley")
         e.count = count_for(name, kind, e.xy) if kind in DRIVE and kind != "service" else -1
         if kind not in DRIVE:
@@ -607,7 +618,7 @@ flags = {i: node_flags(i) for i in at_node}
 
 def same(e, f):
     return (e.cat, e.lane, e.fwd, e.back) == (f.cat, f.lane, f.fwd, f.back) and all(
-        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy", "trail", "rail", "route"))
+        getattr(e, k) == getattr(f, k) for k in ("mode", "surf", "name", "count", "beside", "link", "kind", "heavy", "trail", "rail", "route", "fast"))
 
 
 def flip(e):
@@ -750,7 +761,7 @@ for e, (at, number) in zip(edges, along):
     cols["steepDown"].append(round(steep_b))
     cols["maxUp"].append(min(255, round(max_f * 5)))
     cols["maxDown"].append(min(255, round(max_b * 5)))
-    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7 | e.trail << 8 | e.route << 9)
+    cols["way"].append(e.fwd | e.back << 1 | (e.mode == "walk") << 2 | e.beside << 3 | e.link << 4 | e.surf << 5 | e.heavy << 7 | e.trail << 8 | e.route << 9 | (e.fast and e.heavy) << 11)  # bit 10 is for mark_separated.py
     cols["calm"].append(e.cat[0] | e.cat[1] << 2 | e.lane[0] << 4 | e.lane[1] << 6)
     cols["scenic"].append(round(e.scenic * 255))
     cols["water"].append(round(e.water * 255))

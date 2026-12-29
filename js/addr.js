@@ -12,7 +12,7 @@ function split(w){let i=w.length;while(i>1&&SUFFIX.has(w[i-1]))i--;return {name:
 // "W 41st Ave" is also written "41st Ave W", and often just "41st Ave".
 const DIR=new Set(['e','w','n','s']);
 const turned=w=>w.length>2&&DIR.has(w[0])?[...w.slice(1),w[0]]:w.length>2&&DIR.has(w[w.length-1])?[w[w.length-1],...w.slice(0,-1)]:null;
-// The list for one region as records. Victoria's is stored as records already; newer ones are packed by tools/build_addresses.py.
+// The list for one region as records, from the packed form that tools/build_addresses.py writes.
 function unpack(data){
  if(Array.isArray(data))return data;
  const sum=(list,from)=>list.map(d=>from+=d),[lat,lon]=data.origin;
