@@ -436,16 +436,16 @@ function load() {
   loaded.catch(() => {}); // run() reports it
   loadSearch(wanted);
   worker.postMessage({ load: { region: wanted.id, graph: absolute(wanted.graph), places: absolute(wanted.places) } });
-  files = null; // the last region's colours
-  if (choices.colours) colourRoads(true);
 }
 
+const ask = (message) => new Promise((done) => {
+  waiting.set(++question, done);
+  worker.postMessage({ ...message, id: question });
+});
+/** Ask about the region in use, once it is here. */
 const send = async (message) => {
   for (let now = null; now !== loaded;) await (now = loaded);
-  return new Promise((done) => {
-    waiting.set(++question, done);
-    worker.postMessage({ ...message, id: question });
-  });
+  return ask(message);
 };
 const find = (ask) => send({ ask });
 
@@ -547,21 +547,40 @@ function showOnly(k) {
 }
 for (const id of ['go', 'show-list']) $(id)?.addEventListener('click', () => showOnly(null)); // riding and the directions show every kind
 
-// Every road on the map in the colour of its kind. The phone already has them all, for finding rides.
-$('colours-key').append(...KINDS.map((kind) => el('li', {}, el('i', { style: `background:${kind.color}` }), kind.name)));
-let files = null;
-async function colourRoads(on) {
+// Every road on the map in the colour of its kind, for whichever regions are on the screen. The phone already has the roads of the
+// region rides are planned in. Another region's are downloaded the first time it is looked at with the colours on.
+const wait = el('li', { hidden: true });
+$('colours-key').append(...KINDS.map((kind) => el('li', {}, el('i', { style: `background:${kind.color}` }), kind.name)), wait);
+const painted = new Map(); // region -> 'coming' or 'done'
+async function paintView() {
+  if (!choices.colours) return;
+  const seen = map.inView();
+  await Promise.all(seen.filter((r) => !painted.has(r)).map(async (r) => {
+    painted.set(r, 'coming');
+    waitFor(seen);
+    const files = await ask({ network: { region: r.id, graph: new URL(r.graph, document.baseURI).href } });
+    if (files.streets) {
+      await map.addNetwork(r, files);
+      painted.set(r, 'done');
+    } else {
+      console.error(files.detail);
+      painted.delete(r); // tried again when the map next moves
+    }
+  }));
+  waitFor(map.inView());
+}
+function waitFor(seen) {
+  const coming = seen.some((r) => painted.get(r) === 'coming'), missing = seen.some((r) => !painted.has(r));
+  wait.hidden = !coming && !missing;
+  wait.textContent = coming ? 'Loading…' : 'Didn’t load';
+}
+function colourRoads(on) {
   choices.colours = on;
   save();
   $('colours-on').setAttribute('aria-pressed', on);
   $('colours-key').hidden = !on;
-  if (on) {
-    const asked = files ||= send({ network: true }), made = await asked.catch(() => null);
-    if (asked !== files) return; // the region has changed since
-    if (made?.streets && choices.colours) return map.network(made);
-    files = null;
-  }
-  map.network(null);
+  map.network(on);
+  paintView();
 }
 $('colours-on').addEventListener('click', () => colourRoads(!choices.colours));
 
@@ -704,6 +723,8 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
   }
   show();
   load();
+  map.onMoved(paintView);
+  if (choices.colours) colourRoads(true);
   await met; // the intro says why the browser is about to ask for a location
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
