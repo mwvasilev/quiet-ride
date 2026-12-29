@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
-import { findRides } from '../js/finder.js';
+import { findRides, look } from '../js/finder.js';
 import { placeSearch, searchAll } from '../js/places.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/vancouver.graph.gz', import.meta.url)));
@@ -92,4 +92,21 @@ test('one search covers every region, closest first', () => {
   // A city's own name is the city, not a shop called that.
   is('victoria', CITY_HALL, 0, /^Victoria$/);
   is('vancouver', VICTORIA, 1, /^Vancouver$/);
+});
+
+test('separated lanes drawn as paths of their own are called separated lanes, and shared paths are not', () => {
+  const km = (g, name) => {
+    const sum = [0, 0, 0, 0, 0, 0];
+    for (let e = 0; e < g.a.length; e++) if (g.names[g.name[e]] === name && net.isTrail(g, e * 2)) sum[look(g, e * 2)] += g.len[e] / 1e4;
+    return sum;
+  };
+  for (const street of ['Hornby Street', 'Richards Street', 'Union Street', 'Dunsmuir Viaduct']) {
+    const [path, separated] = km(g, street);
+    assert.ok(separated > 0.5 && separated > path * 4, `${street}: ${separated} km separated, ${path} km path`);
+  }
+  const file = zlib.gunzipSync(fs.readFileSync(new URL('../data/victoria.graph.gz', import.meta.url)));
+  for (const [where, trail] of [[g, 'BC Parkway'], [net.decode(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)), 'Galloping Goose Regional Trail']]) {
+    const [path, separated] = km(where, trail);
+    assert.ok(path > separated * 10, `${trail}: ${path} km path, ${separated} km separated`);
+  }
 });
