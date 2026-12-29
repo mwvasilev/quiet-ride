@@ -1,7 +1,7 @@
 // Finds rides. Everything here runs on the phone; nothing about the ride is sent anywhere.
 import {
   AWAY, QUIET, SOME, BUSY, SIGNAL, CROSS_MARKED, CROSS_BARE, CYCLE_GATE, LANE_GAP, HOP, PAVED, GRAVEL, ROUGH, UNKNOWN,
-  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, canRide, isWalk, isBeside, isLink, isHeavy, isPath, isTrail, isRoute,
+  tail, headOf, metres, climb, steep, steepest, calm, bikeLane, surface, canRide, isWalk, isBeside, isLink, isHeavy, isPath, isTrail, isRoute, isSeparated,
   streetName, shape, between, nearest, withStops,
 } from './graph.js';
 
@@ -335,11 +335,10 @@ function busyStreetAt(g, node) {
 
 /**
  * The kind of road a stretch is shown as: 0 path, 1 separated lane, 2 painted lane, 3 quiet street, 4 some traffic, 5 busy with no lane.
- * A separated lane that OpenStreetMap draws as a path of its own counts as a path.
  */
 export const look = (g, d) => {
   const lane = bikeLane(g, d), level = calm(g, d);
-  if (lane === 2) return 1;
+  if (isSeparated(g, d)) return 1;
   if (level === AWAY) return 0;
   return lane === 1 ? 2 : level + 2;
 };

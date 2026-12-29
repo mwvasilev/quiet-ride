@@ -4,7 +4,7 @@ import { findRides, line, network } from './finder.js';
 import { directions, roadsAlong } from './turns.js';
 import { titleFor } from './places.js';
 
-let graph, places, latest;
+let graph, places, latest, coming; // coming: the roads being loaded, before their places are here too
 
 onmessage = async ({ data }) => {
   try {
@@ -13,7 +13,8 @@ onmessage = async ({ data }) => {
       const { region } = data.load;
       latest = region;
       graph = places = null;
-      const loaded = await Promise.all([loadGraph(data.load.graph), fetch(data.load.places).then((r) => r.json())]).catch((error) => error);
+      coming = loadGraph(data.load.graph);
+      const loaded = await Promise.all([coming, fetch(data.load.places).then((r) => r.json())]).catch((error) => error);
       if (latest !== region) return;
       if (loaded instanceof Error) return postMessage({ failed: region, detail: String(loaded.stack) });
       [graph, places] = loaded;
@@ -22,7 +23,8 @@ onmessage = async ({ data }) => {
     }
     if (data.network) {
       // As files, because the map's own worker reads them from there without holding up the page.
-      const { streets, rest } = network(graph), file = (features) => URL.createObjectURL(new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' }));
+      // The map may be showing another region than the one rides are planned in. Its roads are let go again afterwards.
+      const { streets, rest } = network(await (data.network.region === latest ? coming : loadGraph(data.network.graph))), file = (features) => URL.createObjectURL(new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' }));
       return postMessage({ id: data.id, streets: file(streets), rest: file(rest) });
     }
     const { ask, id } = data, found = findRides(graph, ask);
