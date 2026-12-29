@@ -643,7 +643,8 @@ function barredBy(g, d) {
  * Why there is no ride. Tries again with the road types that are off, and says how much of each a ride can't do without.
  *
  * Returns { problem: 'blocked', ways: [{ change, needs: [{ type, metres, street }] }] }, with the smallest change first,
- * or `far` when no choice would help, or { problem: 'cut-off', distance } when the map has no way through at all.
+ * or `far` when no choice would help, or { problem: 'cut-off', distance } when the map has no way through at all,
+ * which among islands is because of the water: { problem: 'island' }.
  */
 function why(network, ask, prefs, far) {
   if (ask.explained) return { problem: 'no-way' };
@@ -690,7 +691,7 @@ function why(network, ask, prefs, far) {
   const { graph: g, nodes } = withStops(network, spots), { best } = search(g, price(g, any), nodes[0]);
   let distance = Infinity;
   for (let v = 0; v < best.length; v++) if (best[v] < Infinity) distance = Math.min(distance, between(g, [g.lon[v] / 1e5, g.lat[v] / 1e5], ask.end));
-  return { problem: 'cut-off', distance };
+  return network.islands ? { problem: 'island' } : { problem: 'cut-off', distance };
 }
 
 /** The same for a ride with stops. If it is about one of them, `stop` is its place in ask.stops, and that stop is explained alone. */

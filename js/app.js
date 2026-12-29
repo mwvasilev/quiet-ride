@@ -158,7 +158,13 @@ new ResizeObserver(() => {
 
 // ------------------------------------------------------------------ start and end
 
-const inside = ([lon, lat], { bbox } = region) => lon > bbox[0] && lon < bbox[2] && lat > bbox[1] && lat < bbox[3];
+/** Is a spot in a region? That is its box, or the area drawn inside the box when there is one. */
+const inside = ([lon, lat], { bbox, area } = region) => lon > bbox[0] && lon < bbox[2] && lat > bbox[1] && lat < bbox[3]
+  && (!area || area.reduce((odd, [ax, ay], i) => {
+    const [bx, by] = area[(i + 1) % area.length];
+    return (ay > lat) !== (by > lat) && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax ? !odd : odd;
+  }, false));
+const covered = () => regions.map((r) => r.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const regionAt = (at) => regions.find((r) => inside(at, r));
 const say = (message, loud = false) => {
   $('where').textContent = message;
@@ -171,6 +177,7 @@ function setSpot(which, spot) {
   if (which === 'via') return addStop(spot);
   // The map has more than one region, with no roads kept between them, so a spot in another one starts a new plan there.
   const other = which === 'start' ? 'end' : 'start', home = spot && regionAt(spot.at);
+  if (spot && !home) return say(`There are no rides there yet, only the map. Rides cover ${covered()}.`, true);
   const lost = home && home !== region ? [spots[other], ...stops].filter(Boolean) : [];
   if (home && home !== region) useRegion(home);
   spots[which] = spot;
@@ -191,8 +198,10 @@ function addStop(spot) {
   $('via').value = '';
   if (stops.length >= MOST_STOPS) return say(`${MOST_STOPS} stops is the most for one ride.`);
   if (stops.some((s) => String(s.at) === String(spot.at))) return;
-  const home = regionAt(spot.at), lost = home && home !== region ? [spots.start, spots.end, ...stops].filter(Boolean) : [];
-  if (home && home !== region) useRegion(home);
+  const home = regionAt(spot.at);
+  if (!home) return say(`There are no rides there yet, only the map. Rides cover ${covered()}.`, true);
+  const lost = home !== region ? [spots.start, spots.end, ...stops].filter(Boolean) : [];
+  if (home !== region) useRegion(home);
   if (!stops.length && !spots.end) stretch = true; // the loop keeps the length that is on the slider
   const stop = { ...spot };
   if (spot.name === ON_MAP) {
@@ -249,7 +258,7 @@ function locate() {
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       const at = [coords.longitude, coords.latitude];
       const home = regionAt(at);
-      if (!home) return done(`You’re outside the areas covered so far: ${regions.map((r) => r.name).join(' and ')}. Type a start or tap the map.`);
+      if (!home) return done(`You’re outside the areas covered so far: ${covered()}. Type a start or tap the map.`);
       here = at;
       map.pin('me', at);
       if (home !== region && !spots.start && !spots.end) useRegion(home);
@@ -511,6 +520,7 @@ const PROBLEMS = {
   'start-far': ({ distance: m }) => `The closest road or path to the start is ${distance(m)} away. Move the start.`,
   'end-far': ({ distance: m }, to) => `The closest road or path to ${to} is ${distance(m)} away. Pick somewhere nearer to one.`,
   'cut-off': ({ distance: m }, to) => `The map has no way to ${to} by bike, whatever you allow. The closest you can get is ${distance(m)} away.`,
+  island: (_, to) => `There’s no road from here to ${to}. It’s on another island, and rides don’t take ferries.`,
   'no-way': (_, to) => to ? `There’s no way to ${to} from here, whatever you allow.` : 'There’s no loop from here, whatever you allow. Try another start.',
   'same-place': () => 'That’s where you are already. Clear “To” for a loop.',
   broken: () => 'Something went wrong finding a ride. Reload the page and try again.',
@@ -795,7 +805,7 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
   region = regions.find((r) => r.id === lastRegion()) || regions[0];
   map = await createMap(regions, region, {
     onPick: (which, at) => {
-      if (form.hidden && (which !== 'via' || stops.length >= MOST_STOPS || (regionAt(at) || region) !== region)) back();
+      if (form.hidden && (which !== 'via' || stops.length >= MOST_STOPS || regionAt(at) !== region)) back();
       setSpot(which, { at, name: ON_MAP });
       if (form.hidden) run(); // a stop added to the rides on screen
     },

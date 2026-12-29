@@ -4,7 +4,7 @@ Plans easy bike rides on calm streets and trails, with a kid in tow or for a slo
 where to (or nowhere, for a loop), any stops on the way, how long, and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
-It covers Greater Victoria and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+It covers Greater Victoria, the Gulf Islands and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
@@ -38,11 +38,15 @@ The app uses the region the phone is in, or the one where you put the start or t
 Only that region's roads and places are downloaded at first: about 2 MB for Victoria and 9 MB for Vancouver, plus the parts of the map you look at.
 The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1 MB for Victoria, 4 MB for Vancouver).
 **Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (1 MB for Victoria, 5 MB for Vancouver).
-Rides stay within one region, and ferries are not used.
+Rides stay within one region, and on one island within the Gulf Islands: ferries are not used.
+
+One map (`data/map.pmtiles`) lies under all of them, from Port Angeles to Squamish and from Nanaimo to Hope. Outside the regions it is only a map, with no rides.
+A region is a box, or an area drawn inside its box where the box would take in a neighbour's roads.
 
 | Region | Covers | Traffic counts |
 |---|---|---|
 | Greater Victoria | Sooke to Oak Bay, up to Swartz Bay | Victoria and Saanich |
+| Gulf Islands | Salt Spring, Galiano, Mayne, North and South Pender, Saturna, Thetis and Gabriola. Not the islands without a public ferry, nor Penelakut Island, which is the Penelakut Tribe's reserve | None, so all traffic is estimated |
 | Metro Vancouver | West Vancouver and Tsawwassen to Langley City and Pitt Meadows. Not Bowen Island, Fort Langley, Aldergrove or most of Maple Ridge | None: the City of Vancouver's open data has count locations but not the counts, so all traffic there is estimated from the kind of road |
 
 Inside the City of Vancouver, the bike lanes were checked against the city's own bikeways data (November 2026, used only as a check): 96% of its protected
@@ -68,6 +72,9 @@ these two were recorded, so they start there when it is next rebuilt.)
 
 "Colour roads" shows every road on the map by these kinds. It is drawn from the file the route finder already has, so it downloads nothing more.
 Driveways, parking lots, rough trails and places to walk the bike are left out, and a lane in one direction only counts as a lane.
+
+On the Gulf Islands other than Salt Spring, no road is taken for a busy one: a few hundred to a few thousand people live on each, too few for 4,000 vehicles
+a day on one road. That is reasoning, not a count, and a ferry unloading makes a short rush.
 
 Where nobody has counted, the kind comes from the road type in OpenStreetMap. Checked against the Victoria counts, that guess is
 right for about 8 in 10 residential streets and 19 in 20 main roads, but only a little over half of collector roads.
@@ -103,12 +110,16 @@ Add the region to `tools/regions.json`, then:
     pip install osmium shapely scipy rasterio pyproj numpy
     python3 tools/build_places.py REGION extract.osm.pbf 2026-12-16.0   # search; the last part is an Overture Maps release, needs pyarrow
     python3 tools/fetch_dem.py REGION dem.tif
-    python3 tools/build_region.py REGION extract.osm.pbf dem.tif work
+    python3 tools/build_region.py REGION extract.osm.pbf dem.tif
     python3 tools/mark_separated.py REGION extract.osm.pbf   # which paths are separated bike lanes
-    tools/build_tiles.sh REGION work        # needs tippecanoe 2.79
     python3 tools/build_addresses.py REGION NAR.zip   # street addresses, BC only; needs pyarrow
 
-and list it in `data/regions.json`. `--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
+and list it in `data/regions.json`. The map underneath is built once for all regions, from an extract a little larger than its box in `tools/regions.json`:
+
+    python3 tools/build_region.py map extract.osm.pbf work
+    tools/build_tiles.sh work        # needs tippecanoe 2.79
+
+ `--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
 
 ## Sources
 | What | Source |
