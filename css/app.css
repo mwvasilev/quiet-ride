@@ -3,7 +3,7 @@
 :root{color-scheme:light;--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 9l4 4 8-10' fill='none' stroke='%231f3d2b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23566b66' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");--ink:#1c3527;--soft:#566656;--line:#e4e3d2;--fill:#f5f3e4;--paper:#fff;--land:#f1f1ea;
  --sign:#1f3d2b;--trace:#1f3d2b;--under:#dfe5cf;--main:#ffd91a;--on-main:#1c3527;--note:#fdf1d2;--off:#b9c5b8;--here:#fff6c4;--lost:#9c3a12;--on-lost:#fff;
  --hello:#ffd91a;--logo:url(../brand/lemon.svg);--badge:url(../brand/lemon-line.svg);--bike:url(../brand/bike-lemon.svg);
- --sheet:56%}
+ --stop:#c2347c;--sheet:56%}
 /* Metal mode. js/map.js holds the colours of the map and of the kinds of road, for both looks. */
 [data-look=metal]{color-scheme:dark;--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 9l4 4 8-10' fill='none' stroke='%23ff5a6e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aaa59b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
  --ink:#f4f1ea;--soft:#aaa59b;--line:#3a3836;--fill:#24221f;--paper:#0d0c0c;--land:#171615;
@@ -83,6 +83,12 @@ body:has(#results:not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #
 .field input::placeholder{color:var(--ink);opacity:1}
 .field input:focus::placeholder{color:var(--soft);font-weight:400}
 .clear{border:0;background:none;width:44px;height:44px;font-size:22px;color:var(--soft)}
+#add-stop{flex:none;height:34px;margin-right:9px;padding:0 11px;border:0;border-radius:9px;background:var(--fill);font-weight:500;white-space:nowrap;position:relative}
+#add-stop::after{content:"";position:absolute;inset:-5px}
+#stops{flex:1;display:flex;gap:6px;padding:0 8px;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:none}
+#stops button{flex:none;display:flex;align-items:center;gap:7px;height:34px;padding:0 10px;border:0;border-radius:9px;background:var(--fill);font-weight:600;white-space:nowrap}
+#stops span{max-width:190px;overflow:hidden;text-overflow:ellipsis}
+#stops i{font-style:normal;font-weight:400;font-size:20px;line-height:1;color:var(--soft)}
 .field ul{position:absolute;z-index:6;top:100%;left:0;right:0;margin:4px 0 0;padding:6px;list-style:none;background:var(--paper);border-radius:14px;
  box-shadow:0 6px 24px rgb(20 48 43/.28);max-height:260px;overflow:auto}
 .field li{padding:10px;border-radius:9px;cursor:pointer;display:flex;justify-content:space-between;gap:12px}
@@ -173,6 +179,13 @@ fieldset{border:0;margin:4px 0;padding:0}
 .maplibregl-popup-content button{border:0;background:var(--sign);color:#fff;border-radius:9px;min-height:44px;padding:0 14px;position:static}
 .pin{width:20px;height:20px;border-radius:50%;border:4px solid #fff;box-shadow:0 1px 5px rgb(0 0 0/.4);background:var(--sign)}
 .pin.end{background:#f2b01e}
+.pin.stop{width:26px;height:26px;border-width:3px;display:grid;place-items:center;background:var(--stop);color:#fff;font:700 13px/1 Figtree,sans-serif;cursor:pointer}
+.pin.stop:empty{width:20px;height:20px}
+.pin.stop::after{content:"";position:absolute;inset:-12px;border-radius:50%}
+.riding .pin.stop{pointer-events:none}
+.choices{display:grid;grid-template-columns:auto auto;gap:6px}
+.choices :last-child{grid-column:1/-1}
+.choices span{grid-column:1/-1;max-width:200px;padding:4px 6px 0}
 .pin.me{background:#2272d6;width:18px;height:18px;border-width:3px}
 
 #picking{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -246,7 +259,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  & #amount{font-size:23px}
  & #cards b{font-size:20px;letter-spacing:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
- & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
+ & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
  & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
  & #brand{top:calc(12px + env(safe-area-inset-top));width:92px;height:57px;border-radius:3px;background:var(--badge) no-repeat center/80px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
  & .maplibregl-popup-tip{border-top-color:var(--paper);border-bottom-color:var(--paper)}
@@ -299,6 +312,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  .typing #plan>:not(h1,.ends),.typing #resume,.typing #locate{display:none}
  body.typing:has(#plan:not([hidden])) #brand{display:none}
  .typing .field ul{max-height:min(320px,calc(var(--seen,100vh) - 124px))}
+ .typing:has(#by:not([hidden])) .field ul{max-height:min(320px,calc(var(--seen,100vh) - 168px))}
  .typing .maplibregl-ctrl-top-right{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

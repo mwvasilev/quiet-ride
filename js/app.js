@@ -35,6 +35,8 @@ const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'tim
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
+let stops = []; // the same, for places to call at on the way, in any order
+const MOST_STOPS = 8;
 let here = null, regions = [], region, map, ride, list, seed = 1, stretch = false;
 
 function read() {
@@ -83,16 +85,19 @@ function show() {
   slider();
 }
 
+/** With somewhere to go, is the ride just the way there, and not as long as they set? */
+const isDirect = () => !!(spots.end || stops.length) && !stretch;
+
 // With somewhere to go, the ride is no longer than it needs to be until they set a time or a distance.
 function slider() {
-  const s = $('slider'), time = choices.unit === 'time', direct = !!spots.end && !stretch;
+  const s = $('slider'), time = choices.unit === 'time', direct = isDirect(), somewhere = !!spots.end || !!stops.length;
   const [low, high, step] = time ? [15, 360, 15] : [2, 80, 2];
   Object.assign(s, { min: low, max: high, step });
   s.value = time ? choices.minutes : choices.km;
   s.hidden = $('amount').hidden = direct;
-  $('pace').hidden = !spots.end;
+  $('pace').hidden = !somewhere;
   $('pace').value = direct ? 'direct' : choices.unit;
-  $('unit').hidden = !!spots.end;
+  $('unit').hidden = somewhere;
   $('unit').textContent = time ? 'Use km' : 'Use time';
   $('amount').textContent = asked();
   s.setAttribute('aria-valuetext', asked());
@@ -166,29 +171,82 @@ const say = (message, loud = false) => {
   $('where').classList.toggle('loud', loud);
 };
 
+const cleared = (lost) => `Rides can’t cross between regions yet, so ${lost.length > 1 ? 'the rest of the plan' : `“${lost[0].name}”`} was cleared.`;
+
 function setSpot(which, spot) {
+  if (which === 'via') return addStop(spot);
   // The map has more than one region, with no roads kept between them, so a spot in another one starts a new plan there.
   const other = which === 'start' ? 'end' : 'start', home = spot && regionAt(spot.at);
   if (spot && !home) return say(`There are no rides there yet, only the map. Rides cover ${covered()}.`, true);
-  const lost = home && home !== region && spots[other];
+  const lost = home && home !== region ? [spots[other], ...stops].filter(Boolean) : [];
   if (home && home !== region) useRegion(home);
   spots[which] = spot;
   $(which).value = spot ? spot.name : '';
   form.querySelector(`.clear[data-for=${which}]`).hidden = !spot;
   map.pin(which, spot && spot.at);
-  if (which === 'end') stretch = false;
+  if (which === 'end') stretch = !spot;
   if (spot) {
-    say(lost ? `Rides can’t cross between regions yet, so “${lost.name}” was cleared.`
+    say(lost.length ? cleared(lost)
       : which === 'end' && !spots.start && here && !inside(here) ? `Now type a start in ${region.name}. Rides can’t cross between regions yet.` : '');
   }
   show();
 }
+
+// ------------------------------------------------------------------ stops on the way
+
+function addStop(spot) {
+  $('via').value = '';
+  if (stops.length >= MOST_STOPS) return say(`${MOST_STOPS} stops is the most for one ride.`);
+  if (stops.some((s) => String(s.at) === String(spot.at))) return;
+  const home = regionAt(spot.at);
+  if (!home) return say(`There are no rides there yet, only the map. Rides cover ${covered()}.`, true);
+  const lost = home !== region ? [spots.start, spots.end, ...stops].filter(Boolean) : [];
+  if (home !== region) useRegion(home);
+  if (!stops.length && !spots.end) stretch = true; // the loop keeps the length that is on the slider
+  const stop = { ...spot };
+  if (spot.name === ON_MAP) {
+    stop.naming = send({ name: spot.at }).then(({ name }) => { if (name) stop.name = name; showStops(); }).catch(() => {});
+  }
+  setStops([...stops, stop]);
+  say(lost.length ? cleared(lost) : '');
+}
+
+function setStops(next) {
+  stops = next;
+  showStops();
+  show();
+}
+
+function showStops() {
+  $('stops').replaceChildren(...stops.map((stop) => {
+    const button = el('button', { type: 'button', onclick: () => setStops(stops.filter((s) => s !== stop)) }, el('span', { textContent: stop.name }), el('i', { textContent: '×', ariaHidden: 'true' }));
+    button.setAttribute('aria-label', `Remove the stop at ${stop.name}`);
+    return button;
+  }));
+  $('add-stop').hidden = stops.length >= MOST_STOPS;
+  typeStop(!$('via').hidden);
+  if (form.hidden && rides.length) return; // the ride's own order is on the map
+  map.stops(stops);
+}
+
+/** Show the box for typing a stop, or the stops there are. */
+function typeStop(on) {
+  $('via').hidden = !on;
+  $('stops').hidden = on;
+  $('by').hidden = !on && !stops.length;
+}
+$('add-stop').addEventListener('click', () => {
+  typeStop(true);
+  document.body.classList.add('typing'); // moves the box to the top before an iPhone looks where it is
+  $('via').focus({ preventScroll: true });
+});
 
 /** Plan in this region from now on. Its roads and places are downloaded the first time. */
 function useRegion(next) {
   if (region === next) return;
   region = next;
   for (const which of ['start', 'end']) if (spots[which] && !inside(spots[which].at)) setSpot(which, null);
+  setStops(stops.filter((s) => inside(s.at)));
   $('start').placeholder = here && inside(here) ? 'Where I am' : 'Type a start or tap the map';
   try { localStorage.setItem(LAST, region.id); } catch { /* private browsing */ }
   load();
@@ -220,18 +278,20 @@ for (const button of form.querySelectorAll('.clear')) {
   button.addEventListener('click', () => setSpot(button.dataset.for, null));
 }
 
-// Tap once on the map to set the start or the end.
+const ON_MAP = 'Spot on the map';
+
+// Tap once on the map to set the start, the end or a stop.
 function pickOnMap(which) {
-  $('picking-what').textContent = which === 'start' ? 'Tap the map where you’ll start' : 'Tap the map where you want to go';
+  $('picking-what').textContent = which === 'start' ? 'Tap the map where you’ll start' : which === 'via' ? 'Tap the map where you want to stop' : 'Tap the map where you want to go';
   $('picking').hidden = false;
   document.body.classList.add('picking');
   $('locate').hidden = true;
-  map.picking((at) => { stopPicking(); setSpot(which, { at, name: 'Spot on the map' }); showSpots(); });
+  map.picking((at) => { stopPicking(); setSpot(which, { at, name: ON_MAP }); showSpots(); });
 }
 
-// Keep both ends in view once the sheet is back.
+// Keep the whole plan in view once the sheet is back.
 function showSpots() {
-  const ends = [spots.start?.at || here, spots.end?.at].filter(Boolean);
+  const ends = [spots.start?.at || here, spots.end?.at, ...stops.map((s) => s.at)].filter(Boolean);
   if (ends.length) map.fit(ends, 15);
 }
 
@@ -262,13 +322,13 @@ searcher.onmessage = ({ data }) => {
   }
   answers[data.box](data);
 };
-/** Look something up for one of the two boxes. Only the last thing asked for each box is answered. */
+/** Look something up for one of the boxes. Only the last thing asked for each box is answered. */
 function lookUp(box, query, near, done) {
   answers[box] = done;
   searcher.postMessage({ box, query, near });
 }
 
-for (const which of ['start', 'end']) {
+for (const which of ['start', 'end', 'via']) {
   const input = $(which), list = $(`${which}-list`);
   let rows = [], active = -1, pressing = false;
   let places = [], answered = null, loading = false, leaving = null; // places: what was found for the text in `answered`
@@ -285,6 +345,7 @@ for (const which of ['start', 'end']) {
     close();
     input.blur();
     document.body.classList.remove('typing');
+    if (which === 'via') typeStop(false);
   };
   const choose = (i) => {
     const row = rows[i];
@@ -376,6 +437,7 @@ for (const which of ['start', 'end']) {
   // Text that was never matched to a place would be ignored silently, so take the best match or put back what is really set.
   const settle = () => {
     document.body.classList.remove('typing');
+    if (which === 'via') typeStop(false);
     if (list.hidden) return;
     close();
     if (!region || input.value === (spots[which]?.name || '')) return;
@@ -459,7 +521,7 @@ const PROBLEMS = {
   'end-far': ({ distance: m }, to) => `The closest road or path to ${to} is ${distance(m)} away. Pick somewhere nearer to one.`,
   'cut-off': ({ distance: m }, to) => `The map has no way to ${to} by bike, whatever you allow. The closest you can get is ${distance(m)} away.`,
   island: (_, to) => `There’s no road from here to ${to}. It’s on another island, and rides don’t take ferries.`,
-  'no-way': () => 'There’s no loop from here, whatever you allow. Try another start.',
+  'no-way': (_, to) => to ? `There’s no way to ${to} from here, whatever you allow.` : 'There’s no loop from here, whatever you allow. Try another start.',
   'same-place': () => 'That’s where you are already. Clear “To” for a loop.',
   broken: () => 'Something went wrong finding a ride. Reload the page and try again.',
   blocked: ({ ways }, to) => {
@@ -472,8 +534,9 @@ const TYPES = { some: ['streets with some traffic', 'some traffic'], lane: ['pai
   gravel: ['gravel', 'gravel'], rough: ['rough trail', 'rough trail'] };
 
 /** Say why there is no ride, with a button for each change that would make one. */
-function explain(answer) {
-  back(PROBLEMS[answer.problem](answer, spots.end && (spots.end.name === 'Spot on the map' ? 'that spot' : spots.end.name)));
+function explain(answer, by) {
+  const to = answer.stop === undefined ? spots.end : by[answer.stop]; // the place that can't be reached
+  back(PROBLEMS[answer.problem](answer, to && (to.name === ON_MAP ? 'that spot' : to.name)));
   for (const { change, needs } of answer.ways || []) {
     $('where').append(el('button', { type: 'button', textContent: `Allow ${needs.map(({ type }) => TYPES[type][1]).join(' and ')}`,
       onclick: () => { Object.assign(choices, change); show(); save(); run(); } }));
@@ -482,9 +545,13 @@ function explain(answer) {
 
 let rides = [], chosen = 0, lit = null; // lit: the kind of road picked out on the map, or null
 
+let busy = false, again = false; // again: the plan changed while rides were being found
 async function run() {
-  const button = $('find');
-  button.disabled = true;
+  if (busy) { again = true; return; }
+  busy = true;
+  const button = $('find'), others = [$('go'), $('show-list')];
+  for (const b of [button, ...others]) b.disabled = true;
+  if (form.hidden) message('Finding rides…');
   if ($('more')) $('more').disabled = true;
   button.textContent = 'Finding rides…';
   try {
@@ -494,20 +561,24 @@ async function run() {
       if (problem && !here) return back(problem);
       if (!inside(here)) return back(`You’re not in ${region.name}. Type a start there or tap the map.`);
     }
-    const start = spots.start?.at || here, end = spots.end?.at || null;
-    const long = !end || stretch;
-    const answer = await find({ start, end, back: !!end && form.elements.trip.value === 'back', bike: choices.bike, seed,
+    await Promise.all(stops.map((s) => s.naming));
+    const start = spots.start?.at || here, end = spots.end?.at || null, by = stops;
+    const long = !isDirect();
+    const answer = await find({ start, end, stops: by.map((s) => s.at), names: by.map((s) => (s.name === ON_MAP ? 'your spot on the map' : s.name)), back: !!end && form.elements.trip.value === 'back', bike: choices.bike, seed,
       minutes: long && choices.unit === 'time' ? choices.minutes : 0, km: long && choices.unit === 'km' ? choices.km : 0,
       prefs: Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, choices[k]])) });
     if (answer.problem) {
       if (answer.detail) console.error(answer.detail);
-      return explain(answer);
+      return explain(answer, by);
     }
     rides = answer.rides;
-    for (const r of rides) Object.assign(r, { fromStart: answer.fromStart, fromEnd: answer.fromEnd });
+    for (const r of rides) {
+      Object.assign(r, { fromStart: answer.fromStart, fromEnd: answer.fromEnd,
+        stops: r.stops.map((s, k) => ({ ...s, at: by[s.i].at, number: k + 1, gap: answer.stopGaps[s.i] })) });
+    }
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
     message([
-      answer.tooShort && `${asked()} isn’t enough. The most direct way ${form.elements.trip.value === 'back' ? 'there and back' : 'there'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
+      answer.tooShort && `${asked()} isn’t enough. The most direct way ${end ? form.elements.trip.value === 'back' ? 'there and back' : 'there' : 'by your stops'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
       missed && `Nothing quite that long fits here. The closest is ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}.`,
       answer.tooMuchGravel && 'More than a quarter of this is loose gravel. The ways with less had more busy road, or there were none.',
     ].filter(Boolean).join(' '));
@@ -521,9 +592,11 @@ async function run() {
     console.error(error);
     back('The road map didn’t load. Check your connection and reload the page.');
   } finally {
-    button.disabled = false;
+    for (const b of [button, ...others]) b.disabled = false;
+    busy = false;
     if ($('more')) $('more').disabled = false;
     button.textContent = findLabel();
+    if (again) { again = false; if (form.hidden) run(); }
   }
 }
 
@@ -541,6 +614,7 @@ function back(problem = '') {
   rides = [];
   showOnly(null);
   map.draw([], 0);
+  map.stops(stops);
 }
 
 for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { value: id, textContent: bike.short }));
@@ -641,6 +715,7 @@ function pick(i, fit = false) {
   }));
   detail(rides[i]);
   map.draw(rides, i, fit);
+  map.stops(rides[i].stops);
   showOnly(lit);
 }
 
@@ -659,13 +734,14 @@ function detail(r) {
     el('h2', { textContent: r.title }),
     el('p', { className: 'fine', textContent: counted < 100 ? `Traffic is counted on ${counted}% of these streets and estimated on the rest.` : '' }),
     el('div', { className: 'after' }, download(r),
-      spots.end && !stretch ? null : el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
+      isDirect() ? null : el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
     el('details', { className: 'fold' }, el('summary', { textContent: 'Hills and fine print' }), hill(r),
       el('p', { className: 'fine', textContent: [
         r.busyLane >= 30 && `${distance(r.busyLane)} of the painted lane is beside heavy traffic.`,
         crossings && `It crosses a busy road without lights ${crossings === 1 ? 'once' : `${crossings} times`}.`,
         r.walk >= 10 && `Walk the bike for ${distance(r.walk)}.`,
         r.unknownPath >= 60 && `Nobody has recorded the surface of ${distance(r.unknownPath)} of the paths, so some may be gravel.`,
+        r.stops.length && 'Time spent at the stops isn’t included.',
         `The time is an estimate, for ${bike.speed} km/h on the flat, slower uphill and a little faster down.`,
       ].filter(Boolean).join(' ') })),
   ].filter(Boolean));
@@ -679,6 +755,7 @@ function headsUp(r) {
   return [
     r.fromStart > 150 && `Starts about ${distance(r.fromStart)} away, at the closest street or path that fits your choices`,
     r.fromEnd > 150 && `Ends about ${distance(r.fromEnd)} from the pin, at the closest path you can ride`,
+    ...r.stops.filter((s) => s.gap > 150).map((s) => `Gets within ${distance(s.gap)} of ${s.name}, at the closest path you can ride`),
     r.rough && 'Part of this is rough trail, so check that bikes are allowed',
     gates && `${gates} narrow ${gates > 1 ? 'gates' : 'gate'}${choices.bike.includes('trailer') ? ', maybe tight with a trailer' : ''}`,
     worst?.grade >= STEEP && `Steepest climb is ${Math.round(worst.grade)}%${worst.street ? `, on ${worst.street}` : ''}`,
@@ -727,7 +804,16 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
   // The last region used is the best guess until the phone says where it is.
   region = regions.find((r) => r.id === lastRegion()) || regions[0];
   map = await createMap(regions, region, {
-    onPick: (which, at) => { if (form.hidden) back(); setSpot(which, { at, name: 'Spot on the map' }); },
+    onPick: (which, at) => {
+      if (form.hidden && (which !== 'via' || stops.length >= MOST_STOPS || regionAt(at) !== region)) back();
+      setSpot(which, { at, name: ON_MAP });
+      if (form.hidden) run(); // a stop added to the rides on screen
+    },
+    onRemove: (i) => {
+      const gone = (form.hidden ? rides[chosen].stops : stops)[i].at;
+      setStops(stops.filter((s) => s.at !== gone));
+      if (form.hidden) run();
+    },
     onChoose: (i) => pick(i),
     look: look(),
   });
@@ -736,7 +822,7 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
   ride = rideScreen({ map, list, distance, duration,
     voice: { get: () => choices.voice, set: (on) => { choices.voice = on; save(); } },
     north: { get: () => !!choices.north, set: (on) => { choices.north = on; save(); } },
-    onEnd: () => (rides.length ? pick(chosen, true) : map.draw([], 0)) });
+    onEnd: () => { if (rides.length) return pick(chosen, true); map.draw([], 0); map.stops(stops); } });
   const unfinished = ride.unfinished();
   if (unfinished) {
     $('resume').hidden = false;

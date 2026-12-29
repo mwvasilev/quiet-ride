@@ -80,7 +80,14 @@
         <label for="start">From</label>
         <input id="start" type="text" enterkeyhint="search" placeholder="Where I am" role="combobox" aria-expanded="false" aria-controls="start-list" aria-autocomplete="list">
         <button type="button" class="clear" data-for="start" aria-label="Use where I am" hidden>×</button>
+        <button type="button" id="add-stop">+ Stop</button>
         <ul id="start-list" role="listbox" hidden></ul>
+      </div>
+      <div class="field" id="by" hidden>
+        <label for="via">Via</label>
+        <div id="stops" role="group" aria-label="Stops on the way, in any order"></div>
+        <input id="via" type="text" enterkeyhint="search" placeholder="Add a stop" role="combobox" aria-expanded="false" aria-controls="via-list" aria-autocomplete="list" hidden>
+        <ul id="via-list" role="listbox" hidden></ul>
       </div>
       <div class="field">
         <label for="end">To</label>

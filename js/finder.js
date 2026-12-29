@@ -185,11 +185,11 @@ function chain(g, prices, stops, repeat = 3, dearer = null) {
   return path;
 }
 
-/** Remove there-and-back stubs, except at `keep` (the destination). */
+/** Remove there-and-back stubs, except at the nodes in `keep` (the destination and the stops). */
 function trim(g, path, keep) {
   const out = [];
   for (const d of path) {
-    if (out.length && out[out.length - 1] === (d ^ 1) && tail(g, d) !== keep) out.pop();
+    if (out.length && out[out.length - 1] === (d ^ 1) && !keep.has(tail(g, d))) out.pop();
     else out.push(d);
   }
   return withoutKnots(g, out, keep);
@@ -206,7 +206,7 @@ function withoutKnots(g, path, keep) {
     const here = headOf(g, d);
     for (; i > 0; i--) {
       length += metres(g, out[i]);
-      if (length > KNOT || headOf(g, out[i - 1]) === keep) break;
+      if (length > KNOT || keep.has(headOf(g, out[i - 1]))) break;
       if (tail(g, out[i]) === here) {
         out.length = i;
         break;
@@ -214,6 +214,45 @@ function withoutKnots(g, path, keep) {
     }
   }
   return out;
+}
+
+/**
+ * The cheapest orders to visit some nodes in, best first: up to three, each a list of nodes with `from` and `to` at its ends.
+ * Returns { orders }, or { lost } with the place in `stops` of one that can't be reached.
+ */
+export function visits(g, prices, from, stops, to) {
+  const all = [from, ...stops], last = stops.length;
+  const cost = all.map((v) => { const { best } = search(g, prices, v); return [...stops.map((w) => best[w]), best[to]]; });
+  const lost = stops.findIndex((_, i) => cost[0][i] === Infinity || cost[i + 1][last] === Infinity);
+  if (lost >= 0) return { lost };
+  const WORTH = 1.25; // how much dearer another order may be
+  let orders = [];
+  const order = [], left = new Set(stops.keys());
+  const go = (at, sum) => {
+    if (sum > WORTH * (orders[0]?.sum ?? Infinity) || sum >= (orders[7]?.sum ?? Infinity)) return;
+    if (!left.size) {
+      const total = sum + cost[at][last];
+      if (total === Infinity) return;
+      orders = [...orders, { sum: total, order: [...order] }].sort((p, q) => p.sum - q.sum).slice(0, 8);
+      return;
+    }
+    for (const i of [...left].sort((p, q) => cost[at][p] - cost[at][q])) {
+      left.delete(i);
+      order.push(i);
+      go(i + 1, sum + cost[at][i]);
+      order.pop();
+      left.add(i);
+    }
+  };
+  go(0, 0);
+  // The same loop the other way round is not another idea.
+  const seen = new Set(), chosen = [];
+  for (const { sum, order: o } of orders) {
+    if (chosen.length === 3 || sum > WORTH * orders[0].sum || (from === to && seen.has([...o].reverse().join()))) continue;
+    seen.add(o.join());
+    chosen.push([from, ...o.map((i) => stops[i]), to]);
+  }
+  return { orders: chosen };
 }
 
 // ------------------------------------------------------------------ describing a ride
@@ -458,11 +497,41 @@ function wander(g, prices, prefs, { from, to, stop, target, tries, seed }) {
     if (!stops) continue;
     const raw = chain(g, prices, stops);
     if (!raw) continue;
-    const path = trim(g, raw, stop);
+    const path = trim(g, raw, new Set([stop]));
     const straight = stops.slice(1).reduce((sum, v, k) => sum + between(g, at(stops[k]), at(v)), 0);
     const real = raw.reduce((sum, d) => sum + metres(g, d), 0);
     if (straight > 0) stretch = 0.7 * stretch + 0.3 * Math.min(2.5, Math.max(1.05, real / straight));
     if (path.length && !(from !== to && passesEnd(g, path, at(to)))) found.push(path);
+  }
+  return found;
+}
+
+/** Rides of about `target` metres that call at every node of a tour, with detours by nice places added between them. */
+function wanderBy(g, prices, prefs, { tours, target, tries, seed }) {
+  const rand = random(seed), at = (v) => [g.lon[v] / 1e5, g.lat[v] / 1e5];
+  const picks = sights(g, prices, tours[0][0], prefs.scenic, rand, target * 0.75);
+  if (!picks.length) return [];
+  const pick = () => picks[Math.floor(rand() * picks.length)];
+  const lengths = tours.map((tour) => tour.slice(1).map((v, k) => (route(g, prices, tour[k], v) || []).reduce((sum, d) => sum + metres(g, d), 0)));
+  const keep = new Set(tours[0].slice(1)), found = [];
+  let stretch = 1.3; // as in wander()
+  for (let i = 0; i < tries; i++) {
+    const which = rand() < 0.6 ? 0 : Math.floor(rand() * tours.length), tour = tours[which], parts = lengths[which];
+    const base = parts.reduce((sum, m) => sum + m, 0);
+    let stops = null, error = Infinity;
+    for (let j = 0; j < 60; j++) {
+      const p = pick(), q = i % 2 ? pick() : null, k = Math.floor(rand() * parts.length), via = q ? [p.v, q.v] : [p.v];
+      const s = [tour[k], ...via, tour[k + 1]], added = s.slice(1).reduce((sum, v, n) => sum + between(g, at(s[n]), at(v)), 0);
+      const off = Math.abs((base - parts[k] + added * stretch) / target - 1) - 0.12 * p.pretty;
+      if (off < error) { error = off; stops = [...tour.slice(0, k + 1), ...via, ...tour.slice(k + 1)]; }
+    }
+    const raw = chain(g, prices, stops);
+    if (!raw) continue;
+    const straight = stops.slice(1).reduce((sum, v, k) => sum + between(g, at(stops[k]), at(v)), 0);
+    const real = raw.reduce((sum, d) => sum + metres(g, d), 0);
+    if (straight > 0) stretch = 0.7 * stretch + 0.3 * Math.min(2.5, Math.max(1.05, real / straight));
+    const path = trim(g, raw, keep);
+    if (path.length) found.push(path);
   }
   return found;
 }
@@ -531,18 +600,22 @@ function pockets(g, prefs) {
   return (e) => group[g.a[e]] !== group[g.b[e]] || size[group[g.a[e]]] < POCKET;
 }
 
-/** The road or path nearest to each end that the choices allow, away from cut-off corners, or how far the first end without one is. */
+/** The road or path nearest to each end and stop that the choices allow, away from cut-off corners, or how far the first end without one is. */
 function settle(network, ask, prefs) {
   const spots = [], inPocket = pockets(network, prefs);
   const usable = (e) => !isWalk(network, e * 2) && (allowed(network, e * 2, prefs) || allowed(network, e * 2 + 1, prefs));
-  for (const point of ask.end ? [ask.start, ask.end] : [ask.start]) {
+  const stops = ask.stops || [];
+  for (const point of [ask.start, ...(ask.end ? [ask.end] : []), ...stops]) {
     const start = point === ask.start, reach = start ? START_REACH : END_REACH;
     let spot = nearest(network, point, usable);
     if (spot.distance <= reach && inPocket(spot.edge)) {
       const open = nearest(network, point, (e) => usable(e) && !inPocket(e));
       if (open.distance <= reach) spot = open;
     }
-    if (spot.distance > reach) return { far: { problem: start ? 'start-far' : 'end-far', distance: spot.distance } };
+    if (spot.distance > reach) {
+      const far = { problem: start ? 'start-far' : 'end-far', distance: spot.distance };
+      return { far: stops.includes(point) ? { ...far, stop: stops.indexOf(point) } : far };
+    }
     spots.push(spot);
   }
   return { spots };
@@ -621,24 +694,38 @@ function why(network, ask, prefs, far) {
   return network.islands ? { problem: 'island' } : { problem: 'cut-off', distance };
 }
 
+/** The same for a ride with stops. If it is about one of them, `stop` is its place in ask.stops, and that stop is explained alone. */
+function whyNot(network, ask, prefs, stop, far) {
+  if (stop === undefined) return why(network, { ...ask, stops: [] }, prefs, far);
+  const found = why(network, { ...ask, end: ask.stops[stop], back: true, stops: [] }, prefs, far);
+  if (found.ways && !found.ways[0].needs.length) return { problem: 'no-way', stop }; // it can be reached, but not left for the end
+  return { ...found, stop };
+}
+
 /**
  * Up to three rides.
  *
  * ask.start, ask.end   [lon, lat]; no end means a loop
  * ask.back             ride back again from the end
+ * ask.stops            [[lon, lat], ...] to call at on the way, in whatever order suits
  * ask.minutes or .km   how long the whole ride should be; neither means no longer than it needs to be
  * ask.prefs            see DEFAULTS
  * ask.bike             a key of BIKES
  *
- * Returns { rides, graph } or { problem }, as why() explains it. fromEnd is how many metres from ask.end the ride gets. With tooShort, the time or distance asked for is less than any way there
+ * Each ride has `stops`, in the order it reaches them: { i: place in ask.stops, along: metres, index: place in the points of line() }.
+ *
+ * Returns { rides, graph } or { problem }, as why() explains it, with `stop` as well when it is about one of the stops. stopGaps is like
+ * fromEnd, for each stop. fromEnd is how many metres from ask.end the ride gets. With tooShort, the time or distance asked for is less than any way there
  * needs, and the rides are the most direct ones instead.
  */
 export function findRides(network, ask) {
   const prefs = { ...DEFAULTS, ...ask.prefs }, bike = BIKES[ask.bike] || BIKES.regular;
   const { spots, far } = settle(network, ask, prefs);
-  if (far) return why(network, ask, prefs, far);
+  if (far) return whyNot(network, ask, prefs, far.stop, far);
   const { graph: g, nodes } = withStops(network, spots);
   const from = nodes[0], end = ask.end ? nodes[1] : from, to = ask.end && !ask.back ? end : from;
+  const by = nodes.slice(ask.end ? 2 : 1), tour = by.length ? (ask.back && ask.end ? [...by, end] : by) : null;
+  const keep = new Set([...by, end]);
   const distance = (path) => path.reduce((sum, d) => sum + metres(g, d), 0);
   const time = (path) => path.reduce((sum, d, i) => sum + seconds(g, path, i, bike), 0);
   const total = (path, test) => path.reduce((sum, d) => sum + (test(d) ? metres(g, d) : 0), 0);
@@ -649,8 +736,29 @@ export function findRides(network, ask) {
 
   const attempt = (choice) => {
     const prices = price(g, choice);
-    let candidates = [], shortest = 0;
-    if (ask.end) {
+    let candidates = [], shortest = 0, tours;
+    if (tour) {
+      const { orders, lost } = visits(g, prices, from, tour, to);
+      if (!orders?.length) return { prices, candidates, lost: lost < by.length ? lost : undefined };
+      tours = orders;
+      const repeat = 1.6; // there and back to a stop is fine
+      for (const p of variants(choice).map((v) => price(g, v))) {
+        const path = chain(g, p, tours[0], repeat);
+        if (path) candidates.push({ path, off: 0 });
+      }
+      for (const order of tours.slice(1)) candidates.push({ path: chain(g, prices, order, repeat), off: 0 });
+      shortest = Math.min(...candidates.map((c) => length(c.path)));
+      if (!target) {
+        const dearer = new Map(), most = 1.5 * Math.min(...candidates.map((c) => distance(c.path)));
+        const avoid = (path) => { for (const d of new Set(path.map((x) => x >> 1))) dearer.set(d, Math.min(4, (dearer.get(d) || 1) * 1.35)); };
+        for (const c of candidates) avoid(c.path);
+        for (let i = 0; i < 6; i++) {
+          const path = chain(g, prices, tours[i % tours.length], repeat, dearer);
+          avoid(path);
+          if (distance(path) <= most) candidates.push({ path: withoutKnots(g, path, keep), off: 0 });
+        }
+      }
+    } else if (ask.end) {
       for (const p of variants(choice).map((v) => price(g, v))) {
         const path = ask.back ? chain(g, p, [from, end, from], 2.2) : route(g, p, from, end);
         if (path) candidates.push({ path, off: 0 });
@@ -665,7 +773,7 @@ export function findRides(network, ask) {
           const path = ask.back ? chain(g, prices, [from, end, from], 2.2, dearer) : route(g, prices, from, end, dearer);
           if (!path) break;
           avoid(path);
-          if (distance(path) <= most) candidates.push({ path: ask.back ? path : withoutKnots(g, path, -1), off: 0 });
+          if (distance(path) <= most) candidates.push({ path: ask.back ? path : withoutKnots(g, path, new Set()), off: 0 });
         }
       }
     }
@@ -676,8 +784,9 @@ export function findRides(network, ask) {
       const direct = candidates;
       candidates = [];
       for (let round = 0; round < 2; round++) {
-        const found = wander(g, prices, choice, { from, to, stop: ask.back && ask.end ? end : -1, target: goal,
-          tries: ask.tries || (from === to || ask.end && ask.back ? 26 : 40), seed: (ask.seed || 1) * 7919 + round });
+        const seeded = (ask.seed || 1) * 7919 + round;
+        const found = tour ? wanderBy(g, prices, choice, { tours, target: goal, seed: seeded, tries: ask.tries || Math.max(12, Math.round(90 / (tour.length + 2))) }) : wander(g, prices, choice, { from, to, stop: ask.back && ask.end ? end : -1, target: goal,
+          tries: ask.tries || (from === to || ask.end && ask.back ? 26 : 40), seed: seeded });
         candidates.push(...found);
         const lengths = found.map(length).sort((p, q) => p - q);
         if (!lengths.length) break;
@@ -690,15 +799,15 @@ export function findRides(network, ask) {
     return { prices, candidates, tooShort };
   };
 
-  if (ask.end && between(g, ask.start, ask.end) < 30) return { problem: 'same-place' };
-  let { prices, candidates, tooShort } = attempt(prefs);
+  if (ask.end && !tour && between(g, ask.start, ask.end) < 30) return { problem: 'same-place' };
+  let { prices, candidates, tooShort, lost } = attempt(prefs);
   if (prefs.gravel === 1 && candidates.length) {
     let mild = candidates.filter((c) => !gravelly(c.path));
     if (!mild.length) mild = attempt({ ...prefs, gravelCost: 4 }).candidates.filter((c) => !gravelly(c.path));
     // Gravel is never avoided by going onto busy roads instead.
     if (mild.length && leastBusy(mild) <= leastBusy(candidates) + 300) candidates = mild;
   }
-  if (!candidates.length) return why(network, ask, prefs);
+  if (!candidates.length) return whyNot(network, ask, prefs, lost);
 
   const rides = candidates.map((c) => {
     const ride = describe(g, c.path, bike);
@@ -726,7 +835,23 @@ export function findRides(network, ask) {
       if (chosen.length < 3 && !chosen.includes(ride) && ride.score < chosen[0].score * 1.7 && chosen.every((c) => overlap(g, c, ride) < most)) chosen.push(ride);
     }
   }
-  return { rides: label(chosen), graph: g, tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromStart: spots[0].distance, fromEnd: ask.end ? spots[1].distance : 0 };
+  for (const ride of chosen) ride.stops = calls(g, ride.path, by);
+  return { rides: label(chosen), graph: g, stopGaps: spots.slice(ask.end ? 2 : 1).map((s) => s.distance), tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromStart: spots[0].distance, fromEnd: ask.end ? spots[1].distance : 0 };
+}
+
+/** Where a ride first reaches each of some nodes, in the order it does. */
+function calls(g, path, nodes) {
+  const out = [], left = new Map(nodes.map((v, i) => [v, i]));
+  let along = 0, index = 0;
+  for (const d of path) {
+    along += metres(g, d);
+    index += shape(g, d).length - 1;
+    const i = left.get(headOf(g, d));
+    if (i === undefined) continue;
+    left.delete(headOf(g, d));
+    out.push({ i, along, index });
+  }
+  return out;
 }
 
 /** A second or third ride has to be better at something. */

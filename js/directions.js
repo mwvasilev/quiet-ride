@@ -14,13 +14,16 @@ export function arrow(turn) {
   const barb = (side) => `${(x - 5 * Math.sin(a + side)).toFixed(1)} ${(y + 5 * Math.cos(a + side)).toFixed(1)}`;
   return `<path d="M${from.toFixed(1)} 21V${bend}L${x.toFixed(1)} ${y.toFixed(1)}M${barb(0.7)}L${x.toFixed(1)} ${y.toFixed(1)}L${barb(-0.7)}"/>`;
 }
+const PIN = '<path d="M12 21.5c4.4-5 6.5-8.7 6.5-12a6.5 6.5 0 0 0-13 0c0 3.3 2.1 7 6.5 12zM12 9.5h.01"/>';
+/** The picture for a step: a turn, or a pin for a stop on the way. */
+export const picture = ({ turn, stop }) => (stop ? PIN : arrow(turn));
 export const FLAG = '<path d="M6 21V4h11l-3 4 3 4H6"/>';
 
 /** The ride cut at its turns: { from, to, words, icon, metres, kinds }, with from and to places in points and kinds in metres. */
 export function legs({ points, steps, roads = [] }) {
   const at = measure(points), last = points.length - 1, first = roads.find((r) => r.street);
   const cuts = [{ index: 0, icon: arrow(0), words: first && at[first.from] < 100 ? `Start on ${first.street}` : 'Start' },
-    ...steps.map((s) => ({ index: s.index, icon: arrow(s.turn), words: say(s) }))];
+    ...steps.map((s) => ({ index: s.index, icon: picture(s), words: say(s) }))];
   return cuts.map(({ index: from, icon, words }, i) => {
     const to = cuts[i + 1]?.index ?? last, kinds = KINDS.map(() => 0);
     for (const r of roads) kinds[r.level] += Math.max(0, at[Math.min(to, r.to)] - at[Math.max(from, r.from)]);
