@@ -1,6 +1,6 @@
 // The screen for riding: the map follows the rider, with the next turn on top.
 import { follow, facing, say, swing, roadNear, slice } from './turns.js';
-import { arrow, FLAG } from './directions.js';
+import { arrow, picture, FLAG } from './directions.js';
 import { KINDS } from './map.js';
 import { watchPlace, watchCompass, speak, hush, stayAwake } from './phone.js';
 
@@ -119,7 +119,7 @@ export function rideScreen({ map, list, distance, duration, voice, north, onEnd 
     const { next: step, then } = now;
     if (!step) return show(FLAG, distance(now.left), 'To the end');
     const after = then && then.away - step.away < TOGETHER ? `, then ${lower(say({ ...then, street: '', path: false }))}` : '';
-    show(arrow(step.turn), distance(step.away), say(step) + after);
+    show(picture(step), distance(step.away), say(step) + after);
     if (step.away <= NOW) tell(`${step.index} now`, aloud(step) + after);
     else if (step.away <= EARLY && step.away > NOW + 25) tell(`${step.index} early`, `In ${Math.round(step.away / 10) * 10} metres, ${lower(aloud(step))}`);
   }
@@ -152,6 +152,7 @@ export function rideScreen({ map, list, distance, duration, voice, north, onEnd 
     show(DOTS, 'Finding you…', ride.title);
     if (voice.get()) speak('Starting your ride.');
     map.draw([ride], 0);
+    map.stops(ride.stops || []);
     map.riding(() => centre(false), tap);
     describe(null);
     centre(true);
@@ -210,9 +211,9 @@ export function rideScreen({ map, list, distance, duration, voice, north, onEnd 
   document.addEventListener('visibilitychange', save);
 
   return {
-    /** ride: { points, pieces, steps, roads, notes, metres, seconds, title } */
-    start({ points, pieces, steps, roads, notes, metres, seconds, title }) {
-      begin({ points, pieces, steps, roads, metres, seconds, title, notes: notes.filter((n) => ['gravel', 'rough', 'unknown'].includes(n.kind)).map(({ kind, points: p }) => ({ kind, points: p })) });
+    /** ride: { points, pieces, steps, stops, roads, notes, metres, seconds, title } */
+    start({ points, pieces, steps, stops, roads, notes, metres, seconds, title }) {
+      begin({ points, pieces, steps, stops, roads, metres, seconds, title, notes: notes.filter((n) => ['gravel', 'rough', 'unknown'].includes(n.kind)).map(({ kind, points: p }) => ({ kind, points: p })) });
     },
     /** A ride cut short by the browser closing the page: { carryOn, forget }, or null. */
     unfinished() {

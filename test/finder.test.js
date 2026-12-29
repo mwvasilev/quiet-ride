@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { network, findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
-import { placeSearch, titleFor } from '../js/places.js';
-import { directions, facing, follow, say, swing, roadsAlong, roadNear, measure } from '../js/turns.js';
+import { placeSearch, titleFor, titleBy } from '../js/places.js';
+import { directions, withCalls, facing, follow, say, swing, roadsAlong, roadNear, measure } from '../js/turns.js';
 import { legs } from '../js/directions.js';
 import { toGpx } from '../js/gpx.js';
 
@@ -328,4 +328,57 @@ test('the roads along a ride add up to its kinds of road, and so do its directio
   const road = roads.find((x) => x.to - x.from > 3), found = roadNear(ride, points[road.from + 2], 0);
   assert.equal(found.road, road);
   assert.ok(found.distance < 1);
+});
+
+// ------------------------------------------------------------------ stops on the way
+
+const WILLOWS = [-123.3045, 48.4365], GORGE = [-123.399, 48.447], OAK_BAY = [-123.316, 48.4265];
+
+/** Every stop is reached, in the order the ride says. */
+function calls(answer, count) {
+  for (const r of answer.rides) {
+    assert.deepEqual(r.stops.map((s) => s.i).sort(), [...Array(count).keys()]);
+    r.stops.forEach((s, k) => assert.ok(!k || s.along > r.stops[k - 1].along));
+  }
+}
+
+test('stops are visited in the order that suits the ride, not the order they were added', () => {
+  const stops = [UVIC, WILLOWS, OAK_BAY], one = ask({ end: SIDNEY, stops });
+  check(one);
+  calls(one, 3);
+  assert.equal(one.rides[0].stops.at(-1).i, 0, 'UVic is last on the way north');
+  const other = ask({ end: SIDNEY, stops: [...stops].reverse() });
+  assert.ok(Math.abs(other.rides[0].metres / one.rides[0].metres - 1) < 0.02);
+  for (const [k, s] of one.rides[0].stops.entries()) {
+    const { points } = line(one.graph, one.rides[0].path);
+    assert.ok(net.between(g, points[s.index], stops[s.i]) < one.stopGaps[s.i] + 5, `stop ${k} is off the ride`);
+  }
+});
+
+test('stops fit into loops and round trips of a set length', () => {
+  for (const more of [{ minutes: 150 }, { km: 50 }, { minutes: 180, end: UVIC, back: true }]) {
+    const answer = ask({ ...more, stops: [WILLOWS, GORGE] });
+    assert.ok(!answer.tooShort);
+    for (const r of check(answer, { loop: true })) assert.ok(Math.abs(more.km ? r.metres / 1000 / more.km - 1 : r.seconds / 60 / more.minutes - 1) < 0.15);
+    calls(answer, 2);
+  }
+  const short = ask({ minutes: 20, stops: [WILLOWS, GORGE] });
+  assert.ok(short.tooShort);
+  check(short, { loop: true });
+  calls(short, 2);
+});
+
+test('a stop that can’t be reached is named', () => {
+  assert.deepEqual(ask({ minutes: 60, stops: [WILLOWS, [-123.25, 48.38]] }), { problem: 'stop-far', stop: 1 });
+});
+
+test('stops are in the directions, and in the name of the ride', () => {
+  const answer = ask({ stops: [WILLOWS, GORGE] }), [r] = answer.rides, { points } = line(answer.graph, r.path);
+  const names = ['Willows Beach', 'the Gorge'], steps = withCalls(directions(answer.graph, r.path, points), points, r.stops.map((s) => ({ ...s, name: names[s.i] })));
+  assert.deepEqual(steps.filter((s) => s.stop).map((s) => s.stop), r.stops.map((s) => names[s.i]));
+  steps.forEach((s, i) => assert.ok(!i || s.index > steps[i - 1].index, 'two steps in one place'));
+  assert.equal(say({ stop: 'Willows Beach', turn: 0, only: true }), 'Stop at Willows Beach');
+  assert.equal(say({ stop: 'Willows Beach', turn: 180, street: '' }), 'Stop at Willows Beach, then turn around');
+  assert.equal(titleBy(['A', 'B', 'A'], true), 'Loop by A and B');
+  assert.equal(titleBy(['A', 'B', 'C', 'D', 'E'], false), 'By A, B, C and 2 more');
 });

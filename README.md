@@ -1,7 +1,7 @@
 # Lemon Squeezy
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
-where to (or nowhere, for a loop), how long, and how much you mind traffic, hills and dull scenery. It shows up to three
+where to (or nowhere, for a loop), any stops on the way, how long, and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 It covers Greater Victoria and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
@@ -74,10 +74,12 @@ A traffic count is used only for the same kind of road as where it was taken, up
 and up to 50 m along a busy road between two side streets, which is much like crossing it. These count as busy with no lane.
 
 Trips show three ways where they exist: the nearby choices first, then the same choice with the streets already used made dearer.
+Stops, up to eight, are visited in whichever order makes the best ride, so the rides on offer can take them in different orders.
+On a round trip that can mean on the way out or on the way back. Ride times leave out the time spent at them.
 Loops are found by trying a few dozen shapes and keeping the calmest, not by proving one is the best.
 Gravel on a bike trail doesn't count toward the gravel limit, and the limit never moves a ride onto busy roads. "None" still means none.
 Both kinds of gravel are always listed in the results.
-A start or end cut off by busy roads moves to the closest street or path that connects, up to 400 m for the start and 1 km for the end.
+A start or end cut off by busy roads moves to the closest street or path that connects, up to 400 m for the start and 1 km for the end or a stop.
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
 Ride times come from typical weights and power, not from measured rides: a relaxed 17 km/h on the flat for a regular bike,
 slower on gravel and uphill, with a little won back going down.

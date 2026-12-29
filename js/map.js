@@ -99,7 +99,7 @@ function arrow(color) {
 
 const feature = (points, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: points } });
 
-export async function createMap(regions, region, { onPick, onChoose, look }) {
+export async function createMap(regions, region, { onPick, onChoose, onRemove, look }) {
   let colours = LOOKS[look], litKind = null; // litKind: the kind of road picked out along the ride
   const paintPage = () => colours.kinds.forEach((color, k) => document.documentElement.style.setProperty(`--road-${k}`, color));
   paintPage();
@@ -112,6 +112,7 @@ export async function createMap(regions, region, { onPick, onChoose, look }) {
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
   const pins = {};
+  let stopPins = [];
   let popup, picked = null, moved = null, tapped = null, rider = null; // moved and tapped are set while riding
   // The panel changes height just after a ride or a place is shown, and a map that changes size drops the move it was making.
   // So make that move again, unless the map has been moved by hand since.
@@ -129,15 +130,18 @@ export async function createMap(regions, region, { onPick, onChoose, look }) {
     const other = map.getLayer('others') && map.queryRenderedFeatures([[event.point.x - 12, event.point.y - 12], [event.point.x + 12, event.point.y + 12]], { layers: ['others'] })[0];
     if (other) return onChoose(other.properties.index);
     const at = [event.lngLat.lng, event.lngLat.lat], box = document.createElement('div');
-    box.style.cssText = 'display:flex;gap:6px';
-    for (const [which, label] of [['start', 'Start here'], ['end', 'Go here']]) {
+    box.className = 'choices';
+    for (const [which, label] of [['start', 'Start here'], ['end', 'Go here'], ['via', 'Add a stop']]) {
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
       button.onclick = () => { popup.remove(); onPick(which, at); };
       box.append(button);
     }
-    popup?.remove();
-    popup = new maplibregl.Popup({ closeButton: false, maxWidth: 'none' }).setLngLat(event.lngLat).setDOMContent(box).addTo(map);
+    ask(event.lngLat, box);
   });
+  function ask(at, box) { // below the buttons along the top of the map
+    popup?.remove();
+    popup = new maplibregl.Popup({ closeButton: false, maxWidth: 'none', padding: { top: 72, right: 8, bottom: 0, left: 8 } }).setLngLat(at).setDOMContent(box).addTo(map);
+  }
   // How far below the middle to keep the rider: low on the screen, but clear of the bar along the bottom.
   const low = () => {
     const h = map.getContainer().clientHeight, bar = document.getElementById('ride-bar').offsetTop;
@@ -159,6 +163,24 @@ export async function createMap(regions, region, { onPick, onChoose, look }) {
       if (!at) return;
       const element = Object.assign(document.createElement('div'), { className: `pin ${which}` });
       pins[which] = new maplibregl.Marker({ element }).setLngLat(at).addTo(map);
+    },
+    /** Show the stops on the way: { at, name, number }, with no number until a ride says in which order they come. */
+    stops(list) {
+      for (const pin of stopPins) pin.remove();
+      popup?.remove();
+      stopPins = list.map(({ at, name, number }, i) => {
+        const element = Object.assign(document.createElement('div'), { className: 'pin stop', textContent: number || '' });
+        element.addEventListener('click', (event) => {
+          if (picked || moved) return; // the tap is for the map
+          event.stopPropagation();
+          const box = Object.assign(document.createElement('div'), { className: 'choices' });
+          const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Remove stop' });
+          button.onclick = () => { popup.remove(); onRemove(i); };
+          box.append(Object.assign(document.createElement('span'), { textContent: name }), button);
+          ask(at, box);
+        });
+        return new maplibregl.Marker({ element }).setLngLat(at).addTo(map);
+      });
     },
     /** Hand the next taps to a function instead of asking what the spot is for; null goes back to asking. */
     picking(onPicked) {

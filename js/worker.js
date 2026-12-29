@@ -1,8 +1,8 @@
 // Does the heavy work away from the page, so the map never stutters.
-import { loadGraph, isPath, streetName, metres } from './graph.js';
+import { loadGraph, isPath, streetName, metres, nearest } from './graph.js';
 import { findRides, line, network } from './finder.js';
-import { directions, roadsAlong } from './turns.js';
-import { titleFor } from './places.js';
+import { directions, withCalls, roadsAlong } from './turns.js';
+import { titleFor, titleBy } from './places.js';
 
 let graph, places, latest;
 
@@ -25,8 +25,13 @@ onmessage = async ({ data }) => {
       const { streets, rest } = network(graph), file = (features) => URL.createObjectURL(new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' }));
       return postMessage({ id: data.id, streets: file(streets), rest: file(rest) });
     }
+    if (data.name) {
+      // What to call a spot on the map: the closest street or trail that has a name.
+      const { distance, edge } = nearest(graph, data.name, (e) => !!streetName(graph, e * 2));
+      return postMessage({ id: data.id, name: distance < 250 ? streetName(graph, edge * 2) : '' });
+    }
     const { ask, id } = data, found = findRides(graph, ask);
-    if (found.problem) return postMessage({ id, problem: found.problem });
+    if (found.problem) return postMessage({ id, problem: found.problem, stop: found.stop });
     const rides = found.rides.map((ride) => {
       const drawn = line(found.graph, ride.path);
       ride.trails = new Map();
@@ -34,11 +39,12 @@ onmessage = async ({ data }) => {
         const name = streetName(found.graph, d);
         if (name && isPath(found.graph, d)) ride.trails.set(name, (ride.trails.get(name) || 0) + metres(found.graph, d));
       }
-      const title = titleFor(ride, drawn.points, places, { start: ask.start, end: ask.end, loop: !ask.end });
+      const stops = ride.stops.map((s) => ({ ...s, name: ask.names[s.i] }));
+      const title = stops.length ? titleBy(stops.map((s) => s.name), !ask.end) : titleFor(ride, drawn.points, places, { start: ask.start, end: ask.end, loop: !ask.end });
       const { path, trails, notes, ...rest } = ride;
-      return { ...rest, ...drawn, steps: directions(found.graph, path, drawn.points), roads: roadsAlong(found.graph, path), title, notes: notes.map(({ ids, ...note }) => note) };
+      return { ...rest, ...drawn, stops, steps: withCalls(directions(found.graph, path, drawn.points), drawn.points, stops), roads: roadsAlong(found.graph, path), title, notes: notes.map(({ ids, ...note }) => note) };
     });
-    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromStart: found.fromStart, fromEnd: found.fromEnd });
+    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromStart: found.fromStart, fromEnd: found.fromEnd, stopGaps: found.stopGaps });
   } catch (error) {
     postMessage({ id: data.id, problem: 'broken', detail: String(error && error.stack) });
   }
