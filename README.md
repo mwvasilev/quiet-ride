@@ -37,6 +37,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 The app uses the region the phone is in, or the one where you put the start or the destination. Until it knows, it uses the last one.
 Only that region's roads and places are downloaded at first: about 2 MB for Victoria and 9 MB for Vancouver, plus the parts of the map you look at.
 The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1 MB for Victoria, 4 MB for Vancouver).
+**Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (1 MB for Victoria, 5 MB for Vancouver).
 Rides stay within one region, and ferries are not used.
 
 | Region | Covers | Traffic counts |
@@ -46,6 +47,7 @@ Rides stay within one region, and ferries are not used.
 
 Inside the City of Vancouver, the bike lanes were checked against the city's own bikeways data (November 2026, used only as a check): 96% of its protected
 lanes by length are a path or separated lane here, 99% of its painted lanes have at least a painted lane, and 99% of its local street bikeways are quiet or better.
+Of the city's protected lanes that run along a street, 74% are shown as separated lanes and 18% as paths.
 
 ## How it decides
 Each stretch of road is one of four kinds:
@@ -58,7 +60,8 @@ Each stretch of road is one of four kinds:
 | Busy road | Over 4,000 |
 
 The results split these further by bike lane: path or trail, separated lane, painted lane (whatever the traffic beside it),
-quiet street, some traffic, and busy with no lane. A separated lane that OpenStreetMap draws as its own path counts as a path.
+quiet street, some traffic, and busy with no lane. A path that OpenStreetMap draws beside a street
+counts as a separated lane if it is for bikes only. One shared with people walking counts as a path.
 
 Calm streets on a signed bike route cost a little less than the ones beside them, and back alleys cost more. (Victoria's file was made before
 these two were recorded, so they start there when it is next rebuilt.)
@@ -97,6 +100,7 @@ Add the region to `tools/regions.json`, then:
     python3 tools/build_places.py REGION extract.osm.pbf 2026-12-16.0   # search; the last part is an Overture Maps release, needs pyarrow
     python3 tools/fetch_dem.py REGION dem.tif
     python3 tools/build_region.py REGION extract.osm.pbf dem.tif work
+    python3 tools/mark_separated.py REGION extract.osm.pbf   # which paths are separated bike lanes
     tools/build_tiles.sh REGION work        # needs tippecanoe 2.79
     python3 tools/build_addresses.py REGION NAR.zip   # street addresses, BC only; needs pyarrow
 
