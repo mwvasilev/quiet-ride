@@ -28,11 +28,12 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/ride.js`, `js/directions.js` | The riding screen, and the list of turns |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
-| `js/places.js`, `js/addr.js` | Search; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
+| `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
 ## Regions
 The app uses the region the phone is in, or the one where you put the start or the destination. Until it knows, it uses the last one.
-Only that region's roads and places are downloaded: about 2 MB for Victoria and 9 MB for Vancouver, plus the parts of the map you look at.
+Only that region's roads and places are downloaded at first: about 2 MB for Victoria and 9 MB for Vancouver, plus the parts of the map you look at.
+The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1 MB for Victoria, 4 MB for Vancouver).
 Rides stay within one region, and ferries are not used.
 
 | Region | Covers | Traffic counts |

@@ -1,6 +1,5 @@
 import '../vendor/pmtiles.js';
 import { createMap, KINDS } from './map.js';
-import { placeSearch } from './places.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
 import { rideScreen } from './ride.js';
@@ -35,7 +34,7 @@ const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'tim
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
-let here = null, regions = [], region, map, ride, list, search, seed = 1, stretch = false, moved = false; // moved: they chose the region themselves
+let here = null, regions = [], region, map, ride, list, seed = 1, stretch = false;
 
 function read() {
   try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; }
@@ -166,7 +165,10 @@ function setSpot(which, spot) {
   form.querySelector(`.clear[data-for=${which}]`).hidden = !spot;
   map.pin(which, spot && spot.at);
   if (which === 'end') stretch = false;
-  if (spot) say(lost ? `Rides stay within ${region.name}, so “${lost.name}” was cleared.` : '');
+  if (spot) {
+    say(lost ? `Rides can’t cross between regions yet, so “${lost.name}” was cleared.`
+      : which === 'end' && !spots.start && here && !inside(here) ? `Now type a start in ${region.name}. Rides can’t cross between regions yet.` : '');
+  }
   show();
 }
 
@@ -189,7 +191,7 @@ function locate() {
       if (!home) return done(`You’re outside the areas covered so far: ${regions.map((r) => r.name).join(' and ')}. Type a start or tap the map.`);
       here = at;
       map.pin('me', at);
-      if (home !== region && !moved && !spots.start && !spots.end) useRegion(home);
+      if (home !== region && !spots.start && !spots.end) useRegion(home);
       if (inside(at)) $('start').placeholder = 'Where I am';
       done('');
     }, () => done('Your location is off. Allow it in the browser, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
@@ -197,7 +199,6 @@ function locate() {
 }
 
 $('locate').addEventListener('click', async () => {
-  moved = false;
   const problem = await locate();
   say(problem);
   if (here && !problem) map.go(here, 15);
@@ -230,21 +231,35 @@ function stopPicking() {
 }
 $('picking-stop').addEventListener('click', stopPicking);
 
-// Search another region, with what was typed so far.
-const suggesting = {};
-function lookIn(next, which, typed) {
-  moved = true;
-  useRegion(next);
-  map.go(next.center, 0);
-  if (!typed) return say(`Now planning in ${next.name}.`);
-  $(which).focus();
-  $(which).value = typed;
-  suggesting[which]();
+// One search covers every region. The one in use is loaded first, the others once someone starts to search.
+const searcher = new Worker(new URL('./search-worker.js', import.meta.url), { type: 'module' });
+const refresh = {}, answers = {};
+let settling = null; // settling: text left in a box that is still being looked up
+const loadSearch = (r) => {
+  const full = (path) => new URL(path, document.baseURI).href;
+  searcher.postMessage({ load: { id: r.id, places: full(r.places), businesses: full(r.businesses), addresses: full(r.addresses) } });
+};
+searcher.onmessage = ({ data }) => {
+  if (data.loaded) {
+    if (data.failed) {
+      console.error(data.failed);
+      say(`The places in ${regions.find((r) => r.id === data.loaded).name} didn’t load. Check your connection and reload the page.`);
+    }
+    for (const again of Object.values(refresh)) again();
+    return;
+  }
+  answers[data.box](data);
+};
+/** Look something up for one of the two boxes. Only the last thing asked for each box is answered. */
+function lookUp(box, query, near, done) {
+  answers[box] = done;
+  searcher.postMessage({ box, query, near });
 }
 
 for (const which of ['start', 'end']) {
   const input = $(which), list = $(`${which}-list`);
   let rows = [], active = -1, pressing = false;
+  let places = [], answered = null, loading = false, leaving = null; // places: what was found for the text in `answered`
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
   const mark = (i) => {
     active = i;
@@ -268,30 +283,46 @@ for (const which of ['start', 'end']) {
     setSpot(which, row);
     map.go(row.at, 13);
   };
-  suggesting[which] = () => { if (document.activeElement === input) suggest(); };
   // Many places share a name, so say how far off each one is.
   const away = (o) => {
+    if (o.region && o.region !== region.id) return regions.find((r) => r.id === o.region).name;
     const from = spots.start?.at || here;
     if (!from || which === 'start') return '';
     const km = Math.hypot((o.at[0] - from[0]) * 111.32 * Math.cos((from[1] * Math.PI) / 180), (o.at[1] - from[1]) * 110.57);
     return km < 1 ? '' : `${Math.round(km)} km`;
   };
+  const isKnown = () => !!spots[which] && input.value === spots[which].name;
   const suggest = () => {
-    const typed = input.value.trim(), known = spots[which] && input.value === spots[which].name;
-    const places = typed && !known && search ? search(typed, spots.start?.at || here) : [];
+    const typed = input.value.trim();
+    if (!typed || isKnown()) { places = []; answered = typed; loading = false; return draw(); }
+    draw(); // what was found for the last letters stays until the answer comes
+    const other = spots[which === 'start' ? 'end' : 'start']?.at;
+    lookUp(which, typed, other || here || region.center, (answer) => {
+      if (input.value.trim() !== typed) return;
+      places = answer.rows;
+      answered = typed;
+      loading = answer.loading;
+      if (leaving) { active = 0; return leave(); }
+      if (!pressing && document.activeElement === input && !list.hidden) draw(); // never swap a row from under a finger
+    });
+  };
+  refresh[which] = () => { if (leaving || (document.activeElement === input && !list.hidden)) suggest(); };
+  const draw = () => {
+    const typed = input.value.trim(), fresh = answered === typed;
+    const before = active > 0 && rows[active];
     rows = [...places,
       !typed && which === 'start' && here && inside(here) ? { name: 'Where I am', act: () => setSpot('start', null) } : null,
-      { name: 'Choose on the map', act: () => pickOnMap(which) },
-      ...(which === 'start' || (typed && !places.length) ? regions : []).filter((r) => r !== region).map((r) => ({ name: `Look in ${r.name}`, act: () => lookIn(r, which, known ? '' : typed) }))].filter(Boolean);
-    const none = typed.length > 2 && !known && !places.length;
+      { name: 'Choose on the map', act: () => pickOnMap(which) }].filter(Boolean);
+    const note = typed.length < 3 || isKnown() || !fresh ? '' : loading ? 'Still loading places…' : places.length ? '' : 'Nothing by that name. Try a street address.';
     list.replaceChildren(...rows.map((o, i) => {
       const li = el('li', { id: `${which}-${i}`, role: 'option', className: o.act ? 'act' : '' }, el('span', { textContent: o.name }), o.kind ? el('small', { textContent: [o.kind, away(o)].filter(Boolean).join(', ') }) : null);
       li.addEventListener('click', () => choose(i));
       return li;
-    }), ...(none ? [el('li', { className: 'none', textContent: search ? 'Nothing by that name. Try a street address.' : 'Still loading places…' })] : []));
+    }), ...(note ? [el('li', { className: 'none', textContent: note })] : []));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
-    mark(places.length ? 0 : -1);
+    const same = before ? rows.findIndex((o) => o.name === before.name && String(o.at) === String(before.at)) : -1;
+    mark(same >= 0 ? same : places.length ? 0 : -1);
   };
   // A phone may take the focus away before the tap on a row counts, so the list stays until the finger is up.
   list.addEventListener('pointerdown', (event) => { pressing = true; event.preventDefault(); });
@@ -312,6 +343,8 @@ for (const which of ['start', 'end']) {
     document.body.classList.add('typing');
     $('sheet').scrollTop = 0;
     steady();
+    leaving?.done();
+    for (const r of regions) loadSearch(r);
     input.select();
     suggest();
   });
@@ -323,7 +356,7 @@ for (const which of ['start', 'end']) {
     if (list.hidden) return;
     if (event.key === 'ArrowDown') mark((active + 1) % rows.length);
     else if (event.key === 'ArrowUp') mark((active + rows.length) % rows.length === active ? rows.length - 1 : (active - 1 + rows.length) % rows.length);
-    else if (event.key === 'Enter') active >= 0 ? choose(active) : finish();
+    else if (event.key === 'Enter') active >= 0 && answered === input.value.trim() ? choose(active) : input.blur(); // settle() looks up what the rows don't show yet
     else if (event.key === 'Escape') close();
     else return;
     event.preventDefault();
@@ -332,13 +365,27 @@ for (const which of ['start', 'end']) {
   const settle = () => {
     document.body.classList.remove('typing');
     if (list.hidden) return;
-    const changed = input.value !== (spots[which]?.name || '');
     close();
-    if (changed && rows[active] && !rows[active].act) return choose(active);
-    if (changed) {
+    if (!region || input.value === (spots[which]?.name || '')) return;
+    let done;
+    const before = settling;
+    settling = new Promise((resolve) => { done = resolve; }).then(() => before);
+    leaving = { done: () => { leaving = null; done(); } };
+    leave();
+  };
+  // Take the row that was on top, once it is known for the text as it was left.
+  const leave = () => {
+    if (answered !== input.value.trim()) return;
+    if (!places.length && loading) return say('Still loading places…');
+    const { done } = leaving, best = places[Math.max(0, active)] || places[0];
+    if (best) {
+      setSpot(which, best);
+      map.go(best.at, 13);
+    } else {
       say(`Couldn’t find “${input.value}”. Try another name, or choose it on the map.`);
       input.value = spots[which]?.name || '';
     }
+    done();
   };
   input.addEventListener('blur', () => { if (!pressing) settle(); });
 }
@@ -375,24 +422,15 @@ worker.onmessage = ({ data }) => {
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
 
 /** Download the region's roads for the worker, and its places for the search. */
-async function load() {
+function load() {
   const wanted = region, absolute = (path) => new URL(path, document.baseURI).href;
   ready?.done(); // anyone waiting for the last region waits for this one instead
   loaded = new Promise((done, fail) => { ready = { done, fail }; });
   loaded.catch(() => {}); // run() reports it
-  search = null;
+  loadSearch(wanted);
   worker.postMessage({ load: { region: wanted.id, graph: absolute(wanted.graph), places: absolute(wanted.places) } });
   files = null; // the last region's colours
   if (choices.colours) colourRoads(true);
-  try {
-    const [places, businesses, addresses] = await Promise.all([json(wanted.places), json(wanted.businesses).catch(() => []), json(wanted.addresses).catch(() => [])]);
-    if (region !== wanted) return;
-    search = placeSearch([...places, ...businesses], addresses);
-    for (const again of Object.values(suggesting)) again();
-  } catch (error) {
-    console.error(error);
-    if (region === wanted) say('The places to search didn’t load. Check your connection and reload the page.');
-  }
 }
 
 const send = async (message) => {
@@ -421,6 +459,7 @@ async function run() {
   if ($('more')) $('more').disabled = true;
   button.textContent = 'Finding rides…';
   try {
+    await settling; // a place typed just before the tap
     if (!spots.start) {
       const problem = await locate();
       if (problem && !here) return back(problem);

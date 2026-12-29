@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { findRides } from '../js/finder.js';
-import { placeSearch } from '../js/places.js';
+import { placeSearch, searchAll } from '../js/places.js';
 
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../data/vancouver.graph.gz', import.meta.url)));
 const g = net.decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
@@ -74,4 +74,22 @@ test('every region has its files, and regions do not overlap', () => {
   for (const r of regions) for (const key of ['graph', 'places', 'businesses', 'addresses', 'map']) assert.ok(fs.existsSync(new URL(`../${r[key]}`, import.meta.url)), r[key]);
   const [a, b] = regions.map((r) => r.bbox);
   assert.ok(a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]);
+});
+
+test('one search covers every region, closest first', () => {
+  const all = ['victoria', 'vancouver'].map((r) => placeSearch([...read(`${r}.places.json`), ...read(`${r}.businesses.json`)], read(`${r}.addresses.json`)));
+  const VICTORIA = [-123.365, 48.435], first = (q, near) => searchAll(all, q, near)[0];
+  const is = (q, near, region, name) => { const row = first(q, near); assert.equal(row?.region, region, q); assert.match(row.name, name, q); };
+  is('stanley park', VICTORIA, 1, /^Stanley Park$/);
+  is('beacon hill park', CITY_HALL, 0, /^Beacon Hill Park$/);
+  is('453 w 12th ave', VICTORIA, 1, /^453 W 12th Ave, Vancouver/);
+  is('800 government st', CITY_HALL, 0, /^801 Government St, Victoria/); // no such number, and Burnaby's Government St has none close
+  // The same word in both places means the closer one, unless a city is named.
+  is('library', VICTORIA, 0, /Library/);
+  is('library', CITY_HALL, 1, /Library/);
+  is('library vancouver', VICTORIA, 1, /Library/);
+  is('library victoria', CITY_HALL, 0, /Library/);
+  // A city's own name is the city, not a shop called that.
+  is('victoria', CITY_HALL, 0, /^Victoria$/);
+  is('vancouver', VICTORIA, 1, /^Vancouver$/);
 });

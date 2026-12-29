@@ -65,6 +65,8 @@ export function placeSearch(places, addresses) {
       twin.street ||= p.street;
       continue;
     }
+    // A listing with a big park's name and nothing to tell it apart is that park, pinned carelessly.
+    if (p.kind === 'Park' && !p.size && others.some((o) => o.kind === 'Park' && o.size > 100)) continue;
     same.set(p.text, [...others, p]);
     list.push(p);
   }
@@ -75,6 +77,10 @@ export function placeSearch(places, addresses) {
     list.push(entry([name, 'Street', x / 1e5 - 123.7, 48.3 + y / 1e5, 0, city, side]));
   }
 
+  const cities = new Set(streets.flatMap((r) => split(r.muni)));
+  const away = (at, near) => (near ? Math.min(2, Math.hypot(at[0] - near[0], (at[1] - near[1]) * 1.5) * 8) : 0);
+
+  // The best few places, each with a score: lower is better, and scores from two regions can be compared.
   const named = (query, near, loose = false) => {
     const typed = split(query);
     if (!typed.length) return [];
@@ -90,31 +96,53 @@ export function placeSearch(places, addresses) {
         if (best < Infinity) { sum += best; used.add(at); hit++; return; }
         // "hospital" and "cafe" can describe a place without being in its name.
         const kind = Math.min(Infinity, ...p.type.map((w) => fits[k][w]));
-        if (kind < 1) { sum += 0.8 + kind; hit += typed.length === 1; } else { missed++; sum += CITY.has(t) ? 1 : 3; }
+        if (kind < 1) { sum += 0.8 + kind; hit += typed.length === 1; } else { missed++; sum += !CITY.has(t) ? 3 : t === 'bc' || !cities.size || cities.has(t) ? 1 : 4; } // "library vancouver" isn't one in Victoria
       });
       // One word may be wrong, as long as at least two others are right.
       if (missed > 1 || (missed && !loose && hit < (typed.some((t) => CITY.has(t)) ? 1 : 2))) return Infinity;
       if (!hit && (typed.length > 1 || missed)) return Infinity;
       const rank = ORDER.indexOf(p.kind);
-      const far = near ? Math.min(2, Math.hypot(p.at[0] - near[0], (p.at[1] - near[1]) * 1.5) * 8) : 0;
+      const far = away(p.at, near);
       if (p.typeText === text) return far * 0.6 - 1; // "library" means any library, nearest first
       return sum - Math.min(0.6, Math.log10(p.size + 1) * 0.3) + (p.text === text ? -2 : p.text.startsWith(text) ? -0.5 : 0) + Math.min(0.6, 0.2 * (p.names.length - used.size))
+        - (p.kind === 'Town' && p.text === text ? 1 : 0) // a city's name means the city
         + (rank >= 0 ? rank * 0.05 : p.kind === 'Place' || p.kind === 'Street' ? 1 : 0.6) + far * 0.6;
     };
-    const ranked = list.map((p) => [score(p), p]).filter(([s]) => s < Infinity).sort((a, b) => a[0] - b[0]);
-    const shown = ranked.slice(0, 6).map(([, p]) => p);
-    // Branches with the same name are told apart by their street.
-    return shown.map((p) => ({ name: p.name, at: p.at,
-      kind: p.street && (p.kind === 'Street' || shown.some((o) => o !== p && o.text === p.text)) ? p.street : p.kind }));
+    return list.map((p) => [score(p), p]).filter(([s]) => s < Infinity).sort((a, b) => a[0] - b[0]).slice(0, 6);
   };
+  const address = (a) => ({ name: a.label, kind: 'Address', at: [a.lon, a.lat], rank: a.rank });
 
-  return (query, near) => {
-    if (plain(query.trim()).length < 2) return [];
-    const numbered = /^\s*\d/.test(query), hits = numbered ? suggest(streets, query, 6) : [];
-    const homes = (hits.length || !numbered ? hits : find(streets, query)?.near || []).map((a) => ({ name: a.label, kind: 'Address', at: [a.lon, a.lat] }));
-    const all = [...homes, ...(homes.length < 4 ? named(query, near) : [])].slice(0, 6); // some places start with a number too
-    return all.length ? all : named(query, near, true);
-  };
+  const search = (query, near) => searchAll([search], query, near);
+  Object.assign(search, { named, away,
+    homes: (query) => suggest(streets, query, 6).map(address),
+    closest: (query) => (find(streets, query)?.near || []).map(address) });
+  return search;
+}
+
+/** Search several regions as if they were one. Each has its own index, because they read city names differently. */
+export function searchAll(searches, query, near) {
+  if (plain(query.trim()).length < 2) return [];
+  const each = (look) => searches.flatMap((search) => look(search).map((row) => (Array.isArray(row) ? [row[0], { ...row[1], from: search }] : { ...row, from: search })));
+  let homes = [];
+  if (/^\s*\d/.test(query)) {
+    homes = each((s) => s.homes(query));
+    if (!homes.length) {
+      homes = each((s) => s.closest(query));
+      if (homes.some((h) => !h.rank[0])) homes = homes.filter((h) => !h.rank[0]); // a number far down a street of that name elsewhere
+    }
+    // The better match first, then the closer region. Within a region they are in order already.
+    if (searches.length > 1) {
+      const gap = new Map(searches.map((s) => [s, Math.min(...homes.filter((h) => h.from === s).map((h) => s.away(h.at, near)))]));
+      homes.sort((a, b) => a.rank.reduce((d, r, i) => d || r - b.rank[i], 0) || gap.get(a.from) - gap.get(b.from));
+    }
+  }
+  const best = (loose) => each((s) => s.named(query, near, loose)).sort((a, b) => a[0] - b[0]).slice(0, 6).map(([, p]) => p);
+  let places = homes.length < 4 ? best(false) : []; // some places start with a number too
+  if (!homes.length && !places.length) places = best(true);
+  // Branches with the same name are told apart by their street.
+  const rows = places.map((p) => ({ name: p.name, at: p.at, from: p.from,
+    kind: p.street && (p.kind === 'Street' || places.some((o) => o !== p && o.text === p.text)) ? p.street : p.kind }));
+  return [...homes, ...rows].slice(0, 6).map(({ name, kind, at, from }) => (searches.length > 1 ? { name, kind, at, region: searches.indexOf(from) } : { name, kind, at }));
 }
 
 /** A short name for a ride, from the trails it follows and the places it passes. */

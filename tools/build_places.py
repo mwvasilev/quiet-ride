@@ -171,8 +171,8 @@ CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|(North |West )?Va
          "(Port )?Coquitlam|Port Moody|New Westminster|White Rock"
 
 
-def in_the_right_place(rows, pbf):
-    """Leave out listings pinned more than 5 km from the street in their own address."""
+def in_the_right_place(rows, pbf, region):
+    """Leave out listings pinned more than 5 km from the street in their own address, or that belong to another region."""
     import osmium
 
     short = {"street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "crescent": "cres", "boulevard": "blvd", "place": "pl",
@@ -192,9 +192,17 @@ def in_the_right_place(rows, pbf):
 
     Reader().apply_file(pbf, locations=True)
 
+    others = set()
+    for name in json.load(open("tools/regions.json")):
+        path = f"data/{name}.businesses.json"
+        if name != region and os.path.exists(path):
+            others |= {(row[0], plain(row[5])) for row in json.load(open(path)) if len(row) > 5 and row[5]}
+
     def right(row):
         points = streets.get(plain(row[5]))
-        return not points or min(((x - row[2]) * 74) ** 2 + ((y - row[3]) * 111) ** 2 for x, y in points) < 5 ** 2
+        if not points:
+            return (row[0], plain(row[5])) not in others
+        return min(((x - row[2]) * 74) ** 2 + ((y - row[3]) * 111) ** 2 for x, y in points) < 5 ** 2
 
     kept = [row for row in rows if not row[5] or right(row)]
     print("left out", len(rows) - len(kept), "in the wrong place")
@@ -248,4 +256,4 @@ if __name__ == "__main__":
     bbox = json.load(open("tools/regions.json"))[region]["bbox"]
     write(f"data/{region}.places.json", from_osm(pbf, bbox))
     if len(sys.argv) > 3:
-        write(f"data/{region}.businesses.json", in_the_right_place(from_overture(sys.argv[3], bbox), pbf))
+        write(f"data/{region}.businesses.json", in_the_right_place(from_overture(sys.argv[3], bbox), pbf, region))
