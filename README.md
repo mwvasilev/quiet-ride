@@ -13,9 +13,12 @@ A new rider gets an intro first. "How it works" at the foot of the panel, or in 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 
 ## Your location stays on your phone
-There is no server. The road map for your region downloads once and the ride is worked out on the phone, and so is the address search.
+No server plans the rides. The road map for your region downloads once and the ride is worked out on the phone, and so is the address search.
 Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
 the phone so that it survives the page reloading, and is deleted when you end it or arrive.
+
+Visits are counted with [GoatCounter](https://www.goatcounter.com). It is told that the page was opened, the link that led to it and the
+size of the screen, and sees the browser and IP address as any website does. It is never told your location, the places you search for or your rides.
 
 ## Run it
 No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python3 -m http.server` can't serve the map file.)
