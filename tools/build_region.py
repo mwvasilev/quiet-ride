@@ -1,9 +1,10 @@
 """Turn an OpenStreetMap extract into the files the app loads for one region.
 
-usage: python3 tools/build_region.py REGION EXTRACT.osm.pbf DEM.tif WORKDIR
+usage: python3 tools/build_region.py REGION EXTRACT.osm.pbf DEM.tif
+       python3 tools/build_region.py map EXTRACT.osm.pbf WORKDIR
 
-Writes data/REGION.graph.gz (roads for the route finder)
-and WORKDIR/*.geojson (input for the map tiles, see tools/build_tiles.sh).
+The first writes data/REGION.graph.gz (roads for the route finder). The second writes WORKDIR/*.geojson,
+the input for the one map that lies under every region (see tools/build_tiles.sh).
 The byte layout of the graph file is described in js/graph.js.
 """
 import collections
@@ -27,13 +28,17 @@ from scipy.sparse.csgraph import connected_components
 from shapely.geometry import LineString, Point, box, mapping
 from shapely.ops import linemerge, polygonize, unary_union
 
+import region as regions
 from build_places import place_kind
 
-REGION, PBF, DEM, WORK = sys.argv[1:5]
-CONF = json.load(open("tools/regions.json"))[REGION]
+REGION, PBF, DEM = sys.argv[1:4]
+MAP_ONLY = REGION == "map"
+CONF = regions.region(REGION)
 BBOX = CONF["bbox"]
 TO_UTM = Transformer.from_crs(4326, CONF["utm"], always_xy=True)
-os.makedirs(WORK, exist_ok=True)
+if MAP_ONLY:
+    WORK = DEM
+    os.makedirs(WORK, exist_ok=True)
 os.makedirs("data", exist_ok=True)
 
 # How calm a stretch is. The app shows these four and nothing else.
@@ -53,7 +58,7 @@ CLOSED = {"no", "private", "customers", "delivery", "permit", "military", "agric
 
 
 def inside(lon, lat):
-    return BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]
+    return regions.inside(CONF, lon, lat)
 
 
 def surface_of(tags):
@@ -279,6 +284,37 @@ for line in shore:
 sea = [f for i, f in enumerate(faces) if votes[i] > 0]
 print("sea pieces", len(sea), "covering %.0f%%" % (100 * sum(f.area for f in sea) / frame.area))
 
+# ---------------------------------------------------------------- the map under every region
+
+if MAP_ONLY:
+    def dump(name, features):
+        with open(f"{WORK}/{name}.geojson", "w") as f:
+            for geometry, props in features:
+                f.write(json.dumps({"type": "Feature", "properties": props, "geometry": mapping(geometry)}) + "\n")
+
+    def clip(geoms, simplify=0.00002):
+        for g in geoms:
+            g = shapely.make_valid(g).intersection(frame).simplify(simplify)
+            if not g.is_empty and g.area > 0:
+                yield g
+
+    dump("water", [(g, {}) for g in clip(sea + areas["water"])])
+    dump("green", [(g, {"k": k}) for k in ("wood", "green", "farm", "beach") for g in clip(areas[k])])
+    ROAD_RANK = {"motorway": 5, "trunk": 5, "primary": 4, "secondary": 4, "tertiary": 3, "unclassified": 2,
+                 "residential": 2, "living_street": 2, "service": 1}
+    roads = []
+    for t, pts, mode in map_roads:
+        kind = t["highway"].replace("_link", "")
+        if kind in ROAD_RANK:
+            roads.append((LineString(pts), {"r": ROAD_RANK[kind], "n": t.get("name", "")}))
+        elif mode == "ride" or kind == "pedestrian":
+            roads.append((LineString(pts), {"r": 0, "n": t.get("name", "")}))
+    dump("roads", roads)
+    WEIGHT = {"city": 0, "town": 1, "village": 1, "suburb": 2, "quarter": 3, "neighbourhood": 3, "hamlet": 3}
+    dump("labels", [(Point(lon, lat), {"n": n, "w": WEIGHT.get(p, 4 if k in ("Park", "Beach", "Lake") else 5), "k": k})
+                    for n, k, lon, lat, p, _ in places if p in WEIGHT or k in ("Park", "Beach", "Lake", "Hilltop")])
+    sys.exit()
+
 # ---------------------------------------------------------------- what is worth looking at, on a 10 m grid
 
 CELL = 10
@@ -449,8 +485,27 @@ ids = {i: n for n, i in enumerate({i for e in edges for i in (e.a, e.b)})}
 row = [ids[e.a] for e in edges if e.fwd] + [ids[e.b] for e in edges if e.back]
 col = [ids[e.b] for e in edges if e.fwd] + [ids[e.a] for e in edges if e.back]
 _, label = connected_components(coo_matrix((np.ones(len(row)), (row, col)), (len(ids),) * 2), connection="strong")
-main = np.bincount(label).argmax()
-edges = [e for e in edges if label[ids[e.a]] == main and label[ids[e.b]] == main]
+# On islands, the largest such piece of each island in the list, and nothing from the others.
+pieces = {np.bincount(label).argmax(): None}
+if "islands" in CONF:
+    pieces = {}
+    size = collections.Counter()
+    for e in edges:
+        if label[ids[e.a]] == label[ids[e.b]]:
+            size[label[ids[e.a]]] += np.hypot(*np.diff(e.xy, axis=0).T).sum() / 1000
+    big = [e for e in edges if size[label[ids[e.a]]] >= 5]
+    for name, island in CONF["islands"].items():
+        here = np.array(TO_UTM.transform(*island["at"]))
+        near = min(big, key=lambda e: np.hypot(*(e.xy - here).T).min())
+        assert label[ids[near.a]] not in pieces, name
+        pieces[label[ids[near.a]]] = island
+        print(f"{name}: {size[label[ids[near.a]]]:.0f} km")
+    print("left out, km:", [round(v) for k, v in size.most_common() if k not in pieces and v > 1])
+edges = [e for e in edges if label[ids[e.a]] in pieces and label[ids[e.b]] == label[ids[e.a]]]
+for e in edges:
+    # Too few people live on a small island to fill a road with 4,000 vehicles a day, whatever the map calls the road.
+    if e.heavy and e.count < 0 and (pieces[label[ids[e.a]]] or {}).get("small"):
+        e.heavy, e.cat = False, tuple(AWAY if lane == 2 else SOME for lane in e.lane)
 print("connected edges", len(edges))
 
 busy_lines = [LineString(e.pts) for e in edges if e.heavy]
@@ -663,7 +718,7 @@ blocks += [("height", "i2", np.round(node_h * 10)), ("geom", "i2", geom)]
 blocks += [(k, "u1", v) for k, v in cols.items() if k not in TYPES]
 blocks += [("flags", "u1", [flags[i] for i in ids])]
 head = {"region": REGION, "name": CONF["name"], "bbox": BBOX, "center": CONF["center"],
-        "blocks": [], "names": list(names),
+        "islands": "islands" in CONF, "blocks": [], "names": list(names),
         "counts": [[counts[i][3], counts[i][4]] for i in used_counts]}
 body = b""
 for key, kind, values in blocks:
@@ -676,35 +731,3 @@ text += b" " * (-(len(text) + 4) % 4)
 blob = gzip.compress(len(text).to_bytes(4, "little") + text + body, 9, mtime=0)
 open(f"data/{REGION}.graph.gz", "wb").write(blob)
 print("graph file", len(blob) // 1024, "KB")
-
-# ---------------------------------------------------------------- input for the map tiles
-
-
-def dump(name, features):
-    with open(f"{WORK}/{name}.geojson", "w") as f:
-        for geometry, props in features:
-            f.write(json.dumps({"type": "Feature", "properties": props, "geometry": mapping(geometry)}) + "\n")
-
-
-def clip(geoms, simplify=0.00002):
-    for g in geoms:
-        g = shapely.make_valid(g).intersection(frame).simplify(simplify)
-        if not g.is_empty and g.area > 0:
-            yield g
-
-
-dump("water", [(g, {}) for g in clip(sea + areas["water"])])
-dump("green", [(g, {"k": k}) for k in ("wood", "green", "farm", "beach") for g in clip(areas[k])])
-ROAD_RANK = {"motorway": 5, "trunk": 5, "primary": 4, "secondary": 4, "tertiary": 3, "unclassified": 2,
-             "residential": 2, "living_street": 2, "service": 1}
-roads = []
-for t, pts, mode in map_roads:
-    kind = t["highway"].replace("_link", "")
-    if kind in ROAD_RANK:
-        roads.append((LineString(pts), {"r": ROAD_RANK[kind], "n": t.get("name", "")}))
-    elif mode == "ride" or kind == "pedestrian":
-        roads.append((LineString(pts), {"r": 0, "n": t.get("name", "")}))
-dump("roads", roads)
-WEIGHT = {"city": 0, "town": 1, "village": 1, "suburb": 2, "quarter": 3, "neighbourhood": 3, "hamlet": 3}
-dump("labels", [(Point(lon, lat), {"n": n, "w": WEIGHT.get(p, 4 if k in ("Park", "Beach", "Lake") else 5), "k": k})
-                for n, k, lon, lat, p, _ in places if p in WEIGHT or k in ("Park", "Beach", "Lake", "Hilltop")])
