@@ -52,7 +52,7 @@ function find(idx,q){
  const exact=[];for(const r of rows){const hit=r.pts.find(x=>x[0]===p.num);if(hit)exact.push(point(r,hit))}
  const narrow=l=>{if(!p.city||(idx.mail&&p.city.includes(idx.mail)))return l;const f=l.filter(x=>x.muni.toLowerCase()===p.city);return f.length?f:l};
  if(exact.length)return {exact:narrow(exact),near:[]};
- const near=[];for(const r of rows){const best=r.pts.map(x=>[Math.abs(parseInt(x[0])-p.n),x]).sort((a,b)=>a[0]-b[0]).slice(0,2);for(const [d,x] of best)near.push({d:d+(same(r)?1e6:0),...point(r,x)})}
+ const near=[];for(const r of rows){const best=r.pts.map(x=>[Math.abs(parseInt(x[0])-p.n),x]).sort((a,b)=>a[0]-b[0]).slice(0,2);for(const [d,x] of best)near.push({d:d+(same(r)?1e6:0),rank:[d<300?0:1,same(r)?1:0],...point(r,x)})}
  near.sort((a,b)=>a.d-b.d);
  const close=near.filter(x=>x.d%1e6<300);if(close.length)near.splice(0,near.length,...close);
  return {exact:[],near:narrow(near).slice(0,4)};
@@ -76,7 +76,7 @@ function suggest(idx,q,limit=6){
   for(const p of r.pts)if(p[0]===num)out.push([0,own,full,0,r,p]);else if(p[0].startsWith(num))out.push([1,own,full,parseInt(p[0]),r,p]);
  }
  out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]||a[3]-b[3]||(a[4].st<b[4].st?-1:a[4].st>b[4].st?1:0));
- return out.slice(0,limit).map(x=>point(x[4],x[5]));
+ return out.slice(0,limit).map(x=>({...point(x[4],x[5]),rank:x.slice(0,3)}));
 }
 // coordinates or a Google Maps link, as [lat,lon]; null if it is neither
 function coords(s){s=s.trim();let m=s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)||s.match(/[?&](?:q|ll|query)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/)||s.match(/^\(?\s*(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)\s*\)?$/);if(!m)return null;let a=+m[1],b=+m[2];if(a<0&&b>0)[a,b]=[b,a];return [a,b]}
