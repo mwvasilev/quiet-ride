@@ -4,6 +4,7 @@ import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
 import { rideScreen } from './ride.js';
 import { directionsList } from './directions.js';
+import { menu } from './menu.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -46,7 +47,8 @@ function save() {
   try { localStorage.setItem(SAVED, JSON.stringify(choices)); } catch { /* private browsing */ }
 }
 
-// Metal mode is the dark look. It follows the phone's own setting, until the button on the map says otherwise.
+// Metal mode is the dark look. It follows the phone's own setting, until they change it: on a phone
+// by tapping the logo, and on a wide screen with the button at the foot of the panel.
 const night = matchMedia('(prefers-color-scheme: dark)');
 const look = () => choices.look || (night.matches ? 'metal' : 'lemon');
 const findLabel = () => (look() === 'metal' ? 'Summon rides' : 'Find rides');
@@ -54,20 +56,24 @@ function dress() {
   const metal = look() === 'metal';
   document.documentElement.dataset.look = look();
   document.querySelector('meta[name=theme-color]').content = metal ? '#0d0c0c' : '#ffd91a';
-  $('metal').setAttribute('aria-pressed', metal);
+  const other = metal ? 'Lemon mode' : 'Metal mode';
+  $('look').querySelector('span').textContent = other;
+  $('brand').setAttribute('aria-label', `Lemon Squeezy. Change to ${other.toLowerCase()}`);
   if (!$('find').disabled) $('find').textContent = findLabel();
   map?.look(look());
 }
-$('metal').addEventListener('click', () => {
+function changeLook() {
   const next = look() === 'metal' ? 'lemon' : 'metal';
   if (next === (night.matches ? 'metal' : 'lemon')) delete choices.look;
   else choices.look = next;
   save();
   dress();
-});
+}
+for (const id of ['brand', 'look']) $(id).addEventListener('click', changeLook);
 night.addEventListener('change', dress);
 dress();
 
+let menus = []; // functions that bring each menu's button up to date
 function show() {
   for (const name of ['traffic', 'hills', 'scenic', 'gravel']) form.elements[name].value = choices[name];
   if (choices.traffic === 2) choices.busy = false;
@@ -94,6 +100,7 @@ function slider() {
   s.setAttribute('aria-valuetext', asked());
   const back = form.elements.trip.value === 'back';
   $('whole').textContent = !spots.end || direct ? '' : back ? `${asked()} in all, there and back` : `${asked()} one way, ending there`;
+  for (const refresh of menus) refresh();
 }
 
 /** The time or distance the slider is set to. */
@@ -515,6 +522,7 @@ function back(problem = '') {
 }
 
 for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { value: id, textContent: bike.short }));
+menus = [...form.querySelectorAll('select')].map(menu);
 
 form.addEventListener('submit', (event) => { event.preventDefault(); seed = 1; run(); });
 $('change').addEventListener('click', () => back());

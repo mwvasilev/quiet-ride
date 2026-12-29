@@ -6,7 +6,7 @@ rides with their trade-offs. Start one and the map follows you, with the next tu
 
 It covers Greater Victoria and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
-It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and a button on the map changes it.
+It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 
@@ -27,6 +27,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/turns.js` | Works out the turns, and follows a rider along them |
 | `js/ride.js`, `js/directions.js` | The riding screen, and the list of turns |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
+| `js/menu.js` | The menus on the start screen |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
