@@ -1,11 +1,19 @@
+@font-face{font-family:"New Rocker";src:url(../vendor/new-rocker.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Figtree;src:url(../vendor/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{color-scheme:light;--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23566b66' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");--ink:#14302b;--soft:#566b66;--line:#dfe5e1;--fill:#eef2ee;--sign:#0f5c46;--paper:#fff;
+:root{color-scheme:light;--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23566b66' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");--ink:#1c3527;--soft:#566656;--line:#e4e3d2;--fill:#f5f3e4;--paper:#fff;--land:#f1f1ea;
+ --sign:#1f3d2b;--trace:#1f3d2b;--under:#dfe5cf;--main:#ffd91a;--on-main:#1c3527;--note:#fdf1d2;--off:#b9c5b8;--here:#fff6c4;--lost:#9c3a12;--on-lost:#fff;
+ --hello:#ffd91a;--logo:url(../brand/lemon.svg);--badge:url(../brand/lemon-line.svg);--bike:url(../brand/bike-lemon.svg);
  --sheet:56%}
+/* Metal mode. js/map.js holds the colours of the map and of the kinds of road, for both looks. */
+[data-look=metal]{color-scheme:dark;--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aaa59b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+ --ink:#f4f1ea;--soft:#aaa59b;--line:#3a3836;--fill:#24221f;--paper:#0d0c0c;--land:#171615;
+ --sign:#b3122a;--trace:#ff5a6e;--under:#3a1218;--main:#b3122a;--on-main:#fff;--note:#33290c;--off:#55514c;--here:#33141a;--lost:#ffb000;--on-lost:#111;
+ --hello:#0b0b0c;--logo:url(../brand/metal.svg);--badge:var(--logo);--bike:url(../brand/bike-metal.svg)}
 *{box-sizing:border-box;min-width:0}
 /* The body is fixed so that nothing a phone does to scroll the page, such as making room for its keyboard, can move the app. */
 html{height:100%;overflow:hidden;overscroll-behavior:none}
 body{position:fixed;inset:0;margin:0;overflow:hidden;overscroll-behavior:none}
-body{font:16px/1.4 Figtree,system-ui,sans-serif;color:var(--ink);background:#f1f1ea}
+body{font:16px/1.4 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--land)}
 [hidden]{display:none!important}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
@@ -18,12 +26,25 @@ button{cursor:pointer;touch-action:manipulation}
 #locate{position:absolute;right:12px;bottom:calc(var(--sheet) + 12px);width:44px;height:44px;border:0;border-radius:50%;background:var(--paper);
  box-shadow:0 1px 6px rgb(20 48 43/.3);display:grid;place-items:center;padding:0}
 #locate svg,#change svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* The name, on the start screen only. */
+#brand{position:absolute;pointer-events:none;left:12px;top:calc(32px + env(safe-area-inset-top));width:172px;height:44px;border-radius:22px;background:var(--badge) no-repeat center 60%/142px #ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.3)}
+#metal{position:absolute;left:12px;bottom:calc(var(--sheet) + 12px);display:flex;align-items:center;gap:7px;height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);padding:0 15px 0 11px;font-weight:600;font-size:15px}
+#metal svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.5}
+#metal .horn{fill:currentColor;stroke:none}
+#metal[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+body:has(#results:not([hidden])) :is(#brand,#metal),.picking :is(#brand,#metal),body:has(#types:not([hidden])) #brand{display:none}
+/* The opening screen, until the map is drawn. It leaves by itself after a while, in case the map never comes. */
+#hello{position:absolute;z-index:9;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:48px;background:var(--hello);animation:leave .3s 8s both}
+#hello.done{animation:leave .3s .5s both}
+#hello i{width:min(76vw,380px);background:var(--bike) no-repeat center/contain;aspect-ratio:20/9}
+#hello .logo{aspect-ratio:2;background-image:var(--logo)}
+@keyframes leave{to{opacity:0;visibility:hidden}}
 #colours{position:absolute;right:12px;top:calc(32px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #colours-on{display:flex;align-items:center;gap:3px;height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);padding:0 14px 0 12px;font-weight:600;font-size:15px}
-#colours-on i{width:4px;height:16px;border-radius:2px;background:#12805f}
-#colours-on i+i{background:#7a52cc}
-#colours-on i+i+i{background:#f2b01e;margin-right:5px}
-#colours-on[aria-pressed=true]{background:var(--ink);color:#fff}
+#colours-on i{width:4px;height:16px;border-radius:2px;background:var(--road-0)}
+#colours-on i+i{background:var(--road-2)}
+#colours-on i+i+i{background:var(--road-4);margin-right:5px}
+#colours-on[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #colours-key{margin:0;padding:7px 12px;list-style:none;border-radius:12px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);font-size:13px;line-height:19px;color:var(--ink)}
 #colours-key i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
 body:has(#results:not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #colours{display:none}
@@ -46,7 +67,7 @@ body:has(#results:not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #
 .field li small{color:var(--soft);flex:none;font-size:14px}
 .hint{margin:6px 2px 0;color:var(--soft);font-size:14px}
 .hint:empty{display:none}
-#message,.hint.loud{margin:8px 0 12px;padding:12px 14px;border-radius:12px;background:#fdf1d2;color:var(--ink);font-size:15px}
+#message,.hint.loud{margin:8px 0 12px;padding:12px 14px;border-radius:12px;background:var(--note);color:var(--ink);font-size:15px}
 
 fieldset{border:0;margin:4px 0;padding:0}
 legend{padding:0;font-weight:600;margin-bottom:6px}
@@ -78,13 +99,13 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #types>.switch:first-child{border-top:0}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:50px;border-top:1px solid var(--line);padding:6px 0}
 .switch small{display:block;color:var(--soft);font-size:14px}
-.switch input{appearance:none;flex:none;width:48px;height:28px;border-radius:14px;background:#b9c5c0;position:relative;margin:0;cursor:pointer}
+.switch input{appearance:none;flex:none;width:48px;height:28px;border-radius:14px;background:var(--off);position:relative;margin:0;cursor:pointer}
 .switch input::after{content:"";position:absolute;inset:3px auto 3px 3px;width:22px;border-radius:50%;background:#fff;transition:translate .15s}
 .switch input:checked{background:var(--sign)}
 .switch input:checked::after{translate:20px}
 
 .go{position:sticky;z-index:1;bottom:calc(-12px - env(safe-area-inset-bottom));margin:0 -16px calc(-12px - env(safe-area-inset-bottom));padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:var(--paper)}
-.main{display:block;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--sign);color:#fff;font-size:18px;font-weight:700;text-align:center}
+.main{display:block;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--main);color:var(--on-main);font-size:18px;font-weight:700;text-align:center}
 .main:disabled{opacity:.6}
 .two{display:flex;gap:8px}
 #show-list{flex:none;border:0;border-radius:14px;padding:0 16px;background:var(--fill);font-size:17px;font-weight:700}
@@ -97,12 +118,12 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 .names i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .names .all{border:0;position:absolute;top:6px;left:0;height:44px;padding:0 14px;border-radius:12px;background:var(--sign);color:#fff;font-weight:600;font-size:15px}
 .names span button{display:block;height:22px;margin:1px 0 1px -7px;padding:0 7px 0 6px;border:1px solid var(--line);border-radius:11px;background:var(--fill);color:var(--ink);font-size:14px;line-height:20px}
-.names span button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.names span button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .names span button:disabled{background:none;border-color:transparent;color:var(--soft)}
 #cards>button{flex:1 1 0;max-width:130px;align-items:stretch;text-align:right;border:2px solid transparent;border-radius:12px;padding:6px 5px 4px;background:var(--fill);color:var(--soft)}
 #cards>button[aria-checked=true]{background:var(--paper);border-color:var(--ink);color:var(--ink);font-weight:600}
 #cards b{font-size:17px;letter-spacing:-.02em;line-height:22px;color:var(--ink);white-space:nowrap}
-#cards em{font-style:normal;font-size:12px;line-height:16px;font-weight:600;letter-spacing:-.025em;color:var(--sign);white-space:nowrap}
+#cards em{font-style:normal;font-size:12px;line-height:16px;font-weight:600;letter-spacing:-.025em;color:var(--trace);white-space:nowrap}
 @media (max-width:375px){#cards em{font-size:11px}}
 .mix{display:flex;gap:1px;height:6px;border-radius:3px;overflow:hidden;margin:5px 0}
 .mix i{min-width:2px}
@@ -110,6 +131,8 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #detail p{margin:3px 0}
 #detail{padding-top:7px}
 .heed{font-size:15px}
+.hill .under{fill:var(--under)}
+.hill .line{stroke:var(--trace)}
 .hill{display:block;width:100%;height:54px;margin-top:4px}
 .after{display:flex;justify-content:space-between;margin:2px 0 6px}
 .fold{border-top:1px solid var(--line)}
@@ -121,7 +144,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 .fine{color:var(--soft);font-size:14px}
 .spin{height:120px;display:grid;place-items:center;color:var(--soft)}
 
-.maplibregl-popup-content{border-radius:14px;padding:8px;font:600 15px Figtree,sans-serif;display:flex;gap:6px}
+.maplibregl-popup-content{background:var(--paper)!important;border-radius:14px;padding:8px;font:600 15px Figtree,sans-serif;display:flex;gap:6px}
 .maplibregl-popup-content button{border:0;background:var(--sign);color:#fff;border-radius:9px;min-height:44px;padding:0 14px;position:static}
 .pin{width:20px;height:20px;border-radius:50%;border:4px solid #fff;box-shadow:0 1px 5px rgb(0 0 0/.4);background:var(--sign)}
 .pin.end{background:#f2b01e}
@@ -130,24 +153,24 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #picking{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .picking #sheet>:not(#picking){display:none}
 .picking .maplibregl-canvas{cursor:crosshair}
-.field li.act{color:var(--sign);font-weight:600}
+.field li.act{color:var(--trace);font-weight:600}
 .field li.none{color:var(--soft);cursor:default}
 
 #resume{padding:2px 0 8px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 #resume .main{margin-top:8px}
 
 /* Riding: big and plain, to be read at a glance from a handlebar. */
-.riding :is(#sheet,#locate,#colours,#change,.pin.me){display:none!important}
+.riding :is(#sheet,#locate,#colours,#change,#brand,#metal,.pin.me){display:none!important}
 #turn{position:absolute;inset:0 0 auto 0;display:flex;align-items:center;gap:14px;background:var(--sign);color:#fff;
  padding:calc(12px + env(safe-area-inset-top)) 18px 14px;box-shadow:0 2px 14px rgb(20 48 43/.3)}
-#turn.off{background:#9c3a12}
+#turn.off{background:var(--lost);color:var(--on-lost)}
 #turn svg{flex:none;width:68px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
 #turn b{display:block;font-size:36px;line-height:1.05}
 #turn span{display:block;font-size:21px;font-weight:600;line-height:1.2;text-wrap:balance}
 #ride-bar{position:absolute;inset:auto 0 0 0;background:var(--paper);
  padding:12px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -2px 14px rgb(20 48 43/.16)}
 .now{display:flex;align-items:center;gap:12px}
-#ride-bar p{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:#fdf1d2;font-size:15px}
+#ride-bar p{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--note);font-size:15px}
 #ride-bar b{display:block;font-size:clamp(17px,5.3vw,24px);line-height:1.1;white-space:nowrap}
 #ride-bar span{color:var(--soft);font-size:14px}
 #ride button{min-height:56px;border:0;border-radius:14px;font-weight:700;font-size:18px}
@@ -160,7 +183,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #up svg,#list svg{width:30px}
 #list svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 #ride-bar :is(#up,#list) span{font-size:12.5px;font-weight:600;color:var(--ink)}
-#up .n{fill:#d6452b}#up .s{fill:#b9c5c0}
+#up .n{fill:#d6452b}#up .s{fill:var(--off)}
 #about{display:flex;align-items:center;gap:12px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
 #about>div{flex:1}
 #about i{flex:none;width:22px;height:22px;border-radius:50%}
@@ -176,26 +199,41 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #directions ol{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:0 0 env(safe-area-inset-bottom);list-style:none}
 #directions li{border-bottom:1px solid var(--line)}
 #directions li>button,#directions .end{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 16px;border:0;background:none;text-align:left;color:inherit}
-#directions li svg{flex:none;width:34px;fill:none;stroke:var(--sign);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+#directions li svg{flex:none;width:34px;fill:none;stroke:var(--trace);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
 .what,.end{flex:1;font-size:18px;font-weight:600;line-height:1.2}
 .far{flex:none;font-size:17px;font-weight:600;white-space:nowrap}
 .kinds{display:flex;flex-wrap:wrap;gap:0 12px;margin-top:3px;font-size:15px;font-weight:400;color:var(--soft)}
 .kinds i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px}
 #directions .done{opacity:.45}
-#directions [aria-current]{background:#e3f1ea;box-shadow:inset 6px 0 var(--sign)}
+#directions [aria-current]{background:var(--here);box-shadow:inset 6px 0 var(--trace)}
 #centre{position:absolute;left:50%;translate:-50% 0;bottom:calc(100% + 32px);padding:0 20px;background:#2272d6;color:#fff;box-shadow:0 2px 10px rgb(20 48 43/.35);white-space:nowrap}
 .rider{width:46px;height:46px;border-radius:50%;background:#2272d6;border:4px solid #fff;box-shadow:0 1px 8px rgb(0 0 0/.45);display:grid;place-items:center}
 .rider svg{width:26px;fill:#fff}
 .rider.unsure svg{display:none}
 
+/* Metal mode is square, with old lettering where it's big enough to read. */
+[data-look=metal]{
+ & :is(.main,#show-list,#amount,#cards b,#change,#directions h2){font-family:"New Rocker",Figtree,sans-serif;font-weight:400;letter-spacing:.02em}
+ & .main{font-size:25px}
+ & #show-list{font-size:20px}
+ & #amount{font-size:23px}
+ & #cards b{font-size:20px;letter-spacing:0}
+ & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
+ & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#metal,#colours-on,#colours-key,#pace,#trip,.field ul,#ride button){border-radius:3px}
+ & :is(#locate,#change,#metal,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
+ & #brand{top:calc(12px + env(safe-area-inset-top));width:136px;height:84px;border-radius:3px;background:var(--badge) no-repeat center/118px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
+ & .maplibregl-popup-tip{border-top-color:var(--paper);border-bottom-color:var(--paper)}
+}
+
 @media(min-width:760px){
  #map{inset:0 0 0 400px}
  #sheet{inset:0 auto 0 0;width:400px;height:100%;border-radius:0;padding-top:20px}
  #locate{bottom:32px}
- #change{left:412px}
+ #change,#brand,#metal{left:412px}
+ #metal{bottom:32px}
 }
 /* A phone on its side. An open keyboard also makes the page short, so an upright phone must not match: hence min-width. */
-@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}#change{left:calc(50% + 12px)}}
+@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate,#metal{bottom:32px}#change,#brand,#metal{left:calc(50% + 12px)}}
 @media(max-width:759px){
  /* As tall as the settings need, and never more than most of the screen. js/app.js measures --plan. */
  body:has(#plan:not([hidden])){--sheet:min(calc(var(--plan,300px) + 10px),80%)}
@@ -211,6 +249,7 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
  body.typing:has(#plan){--sheet:16px} /* the map runs 16px under the sheet, so this is none */
  .typing #sheet:has(#plan){inset:var(--pan,0px) 0 auto 0;height:auto;overflow:visible;border-radius:0 0 18px 18px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;box-shadow:0 2px 16px rgb(20 48 43/.2)}
  .typing #plan>:not(h1,.ends),.typing #resume,.typing #locate{display:none}
+ body.typing:has(#plan:not([hidden])) :is(#brand,#metal){display:none}
  .typing .field ul{max-height:min(320px,calc(var(--seen,100vh) - 124px))}
  .typing .maplibregl-ctrl-top-right{display:none}
 }

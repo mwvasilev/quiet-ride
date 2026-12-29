@@ -1,10 +1,12 @@
-# Quiet ride
+# Lemon Squeezy
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
 where to (or nowhere, for a loop), how long, and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 It covers Greater Victoria and Metro Vancouver, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+
+It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and a button on the map changes it.
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 
@@ -107,4 +109,4 @@ and list it in `data/regions.json`. `--calibrate` compares the traffic guess wit
 
 No Capital Regional District bike map data is used, because its terms don't allow it.
 
-Code used: [MapLibre GL JS](https://maplibre.org) 6.23.1 and [PMTiles](https://github.com/protomaps/pmtiles) 4.5.0 (both BSD-3-Clause), Figtree (OFL-1.1).
+Code used: [MapLibre GL JS](https://maplibre.org) 6.23.1 and [PMTiles](https://github.com/protomaps/pmtiles) 4.5.0 (both BSD-3-Clause), Figtree and New Rocker (OFL-1.1). The Lemon Squeezy lettering is drawn from Bagel Fat One and New Rocker (OFL-1.1).
