@@ -18,8 +18,11 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as csv
 
+from region import inside
+
 region, path = sys.argv[1:3]
-west, south, east, north = json.load(open("tools/regions.json"))[region]["bbox"]
+conf = json.load(open("tools/regions.json"))[region]
+west, south, east, north = conf["bbox"]
 PLACE = ["BG_LATITUDE", "BG_LONGITUDE", "BF_REPPOINT_LATITUDE", "BF_REPPOINT_LONGITUDE"]
 TEXT = ["CIVIC_NO", "CIVIC_NO_SUFFIX", "OFFICIAL_STREET_NAME", "OFFICIAL_STREET_TYPE", "OFFICIAL_STREET_DIR",
         "CSD_ENG_NAME", "CSD_TYPE_ENG_CODE", "MAIL_MUN_NAME"]
@@ -36,12 +39,24 @@ with zipfile.ZipFile(path) as z:
         keep = pc.and_(pc.and_(pc.greater(lat, south), pc.less(lat, north)), pc.and_(pc.greater(lon, west), pc.less(lon, east)))
         rows = table.select(TEXT).append_column("lat", lat).append_column("lon", lon).filter(keep)
         for number, suffix, street, kind, side, city, sort, mail, y, x in zip(*(c.to_pylist() for c in rows.columns)):
-            if not number or not street:
+            if not number or not street or not inside(conf, x, y):
                 continue
             # "W 41st Ave" is how people write it, not "41st Ave W".
             whole = " ".join(filter(None, (side, street, kind)))
             town = city if sort in MUNICIPALITY else mail.title()
             streets[whole, town].setdefault((int(number), suffix or ""), (round(y * 1e5), round(x * 1e5)))
+
+# A few homes have no town in the register. They get the one of the closest home that has.
+def spot(homes):
+    y, x = next(iter(homes.values()))
+    return x * 0.66 + y * 1j
+
+
+known = [(spot(homes), town) for (_, town), homes in streets.items() if town]
+for street, town in [key for key in streets if not key[1]]:
+    homes = streets.pop((street, town))
+    for number, at in homes.items():
+        streets[street, min(known, key=lambda k: abs(k[0] - spot({0: at})))[1]].setdefault(number, at)
 
 origin = [south, west]
 out = []

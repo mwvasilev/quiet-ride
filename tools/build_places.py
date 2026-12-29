@@ -11,6 +11,8 @@ import os
 import re
 import sys
 
+from region import inside
+
 AMENITY = {"cafe": "Café", "ice_cream": "Ice cream", "bakery": "Bakery", "pub": "Pub", "bar": "Bar",
            "restaurant": "Restaurant", "fast_food": "Restaurant", "library": "Library", "marketplace": "Market",
            "ferry_terminal": "Ferry terminal", "school": "School", "kindergarten": "Preschool", "childcare": "Childcare",
@@ -84,7 +86,7 @@ def write(path, rows):
     print(path, len(found), "places,", os.path.getsize(path) // 1024, "KB")
 
 
-def from_osm(path, box):
+def from_osm(path, conf):
     import numpy as np
     import osmium
     import shapely
@@ -92,7 +94,7 @@ def from_osm(path, box):
     factory, rows = osmium.geom.WKBFactory(), []
 
     def add(t, lon, lat, size=0):
-        if not (box[0] <= lon <= box[2] and box[1] <= lat <= box[3]):
+        if not inside(conf, lon, lat):
             return
         others = {t[k] for k in ("alt_name", "old_name", "official_name", "short_name", "loc_name", "name:en") if t.get(k)} - {t["name"]}
         rows.append([t["name"], place_kind(t), round(lon, 5), round(lat, 5), size, t.get("addr:street", ""),
@@ -209,12 +211,13 @@ def in_the_right_place(rows, pbf, region):
     return kept
 
 
-def from_overture(release, box):
+def from_overture(release, conf):
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
     import pyarrow.fs as fs
     import shapely
 
+    box = conf["bbox"]
     s3 = fs.S3FileSystem(anonymous=True, region="us-west-2", proxy_options=os.environ.get("HTTPS_PROXY"))
     data = ds.dataset(f"overturemaps-us-west-2/release/{release}/theme=places/type=place/", filesystem=s3)
     x, y = pc.field("bbox", "xmin"), pc.field("bbox", "ymin")
@@ -245,6 +248,8 @@ def from_overture(release, box):
         if re.match(r"dr\b", name, re.I):
             continue
         at = shapely.from_wkb(p["geometry"])
+        if not inside(conf, at.x, at.y):
+            continue
         street = re.sub(r"^\s*(?:(?:unit|suite|ste|#)\s*)?[\w-]*\d[\w-]*\s+", "", line, flags=re.I).split("#")[0]
         street = re.sub(r"(^|\s+)(unit|suite|ste)\b.*", "", street, flags=re.I).strip()
         rows.append([name, kind, round(at.x, 5), round(at.y, 5), 0, street if len(street) < 30 else "", ""])
@@ -253,7 +258,7 @@ def from_overture(release, box):
 
 if __name__ == "__main__":
     region, pbf = sys.argv[1:3]
-    bbox = json.load(open("tools/regions.json"))[region]["bbox"]
-    write(f"data/{region}.places.json", from_osm(pbf, bbox))
+    conf = json.load(open("tools/regions.json"))[region]
+    write(f"data/{region}.places.json", from_osm(pbf, conf))
     if len(sys.argv) > 3:
-        write(f"data/{region}.businesses.json", in_the_right_place(from_overture(sys.argv[3], bbox), pbf, region))
+        write(f"data/{region}.businesses.json", in_the_right_place(from_overture(sys.argv[3], conf), pbf, region))
