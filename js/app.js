@@ -2,7 +2,7 @@ import '../vendor/pmtiles.js';
 import { createMap, KINDS } from './map.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
-import { rideScreen } from './ride.js';
+import { rideScreen, underWay } from './ride.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
 
@@ -669,7 +669,19 @@ function download(r) {
 
 // ------------------------------------------------------------------ start up
 
+/** What this is and how it works, for someone new. Done when they close it. */
+function intro() {
+  const box = $('intro');
+  box.showModal();
+  box.focus(); // not the button, which would light up its outline
+  box.scrollTop = 0;
+  return new Promise((done) => box.addEventListener('close', () => { choices.met = true; save(); done(); }, { once: true }));
+}
+$('intro-done').addEventListener('click', () => $('intro').close());
+for (const button of document.querySelectorAll('.about')) button.addEventListener('click', intro);
+
 (async () => {
+  const met = choices.met || underWay() ? null : intro();
   regions = await json('data/regions.json');
   // The last region used is the best guess until the phone says where it is.
   region = regions.find((r) => r.id === lastRegion()) || regions[0];
@@ -692,6 +704,7 @@ function download(r) {
   }
   show();
   load();
+  await met; // the intro says why the browser is about to ask for a location
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
   if (here && inside(here) && !spots.start && $('ride').hidden) map.go(here, 13);

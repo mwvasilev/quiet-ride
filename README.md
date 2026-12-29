@@ -8,6 +8,8 @@ It covers Greater Victoria and Metro Vancouver, BC: [mwvasilev.github.io/quiet-r
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
+A new rider gets an intro first. "How it works" at the foot of the panel, or in the road types on a phone, brings it back.
+
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 
 ## Your location stays on your phone

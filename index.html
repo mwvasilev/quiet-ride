@@ -50,6 +50,25 @@
   <ol id="directions-rows"></ol>
 </section>
 
+<dialog id="intro" aria-labelledby="intro-title" tabindex="-1" autofocus>
+  <div class="cover"><i class="logo"></i><i class="bike"></i></div>
+  <div class="words">
+    <h1 id="intro-title">Quiet bike rides in Victoria and Vancouver, BC</h1>
+    <p class="lead">Made for riding with a kid in tow, or a slow Sunday.</p>
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Say where, or just how long.</b> With nowhere to go, it plans a loop that brings you back.</li>
+      <li><b>Pick your setup.</b> An e-bike with a trailer and a kid on their own bike don’t go the same speed, so ride times change to match. You choose how much traffic and how many hills are fine.</li>
+      <li><b>Compare up to three rides.</b> See how much of each is trail, bike lane, quiet street or busy road. Then ride, with spoken directions.</li>
+    </ol>
+    <h2>Why I built it</h2>
+    <p>Google Maps is built for the common denominator: getting there and back. It often sends you down some very crappy roads.</p>
+    <p>Other apps are aimed more at performance riders. I couldn’t find one that was simple, really easy to use and built for families, or that adjusted the time for different bike setups. So I made this.</p>
+    <p class="fine">It can’t promise that a road is safe. Some traffic is counted, and the rest is estimated. Your browser will ask for your location, so that rides can start where you are. It stays on your phone.</p>
+  </div>
+  <div class="start"><button type="button" class="main" id="intro-done">Let’s ride</button></div>
+</dialog>
+
 <main id="sheet">
   <i id="name" aria-hidden="true"></i>
   <div id="picking" hidden><b id="picking-what" role="status"></b><button type="button" class="quiet" id="picking-stop">Cancel</button></div>
@@ -97,6 +116,7 @@
         <label><input type="radio" name="gravel" value="2"><span>Any</span></label>
       </fieldset>
       <p class="hint">Bike trails count as fine even when they’re gravel, unless you choose None. Paths, separated bike lanes and quiet streets are always used. Stairs never are.</p>
+      <button type="button" class="quiet about">How this app works</button>
     </div>
 
     <div class="go"><button type="submit" class="main" id="find">Find rides</button></div>
@@ -108,7 +128,7 @@
     <div id="detail"></div>
     <div class="go two"><button type="button" id="show-list">Directions</button><button type="button" class="main" id="go">Start ride</button></div>
   </section>
-  <button id="look" type="button"><svg class="horns" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M12 8v12M6.8 11l10.4 6M6.8 17l10.4-6"/><path class="horn" d="M8.6 8.2C5.4 7.6 4 5 5 1.6 1.4 4.2 1.7 9.5 6 11.4ZM15.4 8.2C18.6 7.6 20 5 19 1.6 22.6 4.2 22.3 9.5 18 11.4Z"/></svg><svg class="slice" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 5.5v13M6.4 8.8l11.2 6.4M6.4 15.2l11.2-6.4"/></svg><span></span></button>
+  <div id="foot"><button id="look" type="button"><svg class="horns" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M12 8v12M6.8 11l10.4 6M6.8 17l10.4-6"/><path class="horn" d="M8.6 8.2C5.4 7.6 4 5 5 1.6 1.4 4.2 1.7 9.5 6 11.4ZM15.4 8.2C18.6 7.6 20 5 19 1.6 22.6 4.2 22.3 9.5 18 11.4Z"/></svg><svg class="slice" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 5.5v13M6.4 8.8l11.2 6.4M6.4 15.2l11.2-6.4"/></svg><span></span></button><button type="button" class="about">How it works</button></div>
 </main>
 <script type="module" src="js/app.js"></script>
 </body>
