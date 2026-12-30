@@ -35,6 +35,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/ride.js`, `js/directions.js` | The riding screen, and the list of turns |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/menu.js` | The menus on the start screen |
+| `js/storm.js` | Thunder and lightning for a switch to metal mode |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/place.js` | Which regions and which map each page has |
 | `toronto/index.html` | Toronto's page, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |

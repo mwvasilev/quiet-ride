@@ -5,6 +5,7 @@ import { toGpx } from './gpx.js';
 import { rideScreen, underWay } from './ride.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
+import { storm, hushStorm } from './storm.js';
 import { place, elsewhere, PLACES, here as thisPage } from './place.js';
 
 const $ = (id) => document.getElementById(id);
@@ -73,7 +74,17 @@ function changeLook() {
   else choices.look = next;
   save();
   dress();
+  // The opening screen again, in the new look.
+  const hello = $('hello');
+  hello.hidden = true;
+  hello.querySelector('.storm')?.remove();
+  hello.className = 'again';
+  void hello.offsetWidth; // so that it starts from the beginning
+  hello.hidden = false;
+  if (next === 'metal') storm(hello);
+  else hushStorm();
 }
+$('hello').addEventListener('click', () => $('hello').classList.add('skip'));
 for (const id of ['brand', 'look']) $(id).addEventListener('click', changeLook);
 night.addEventListener('change', dress);
 dress();
