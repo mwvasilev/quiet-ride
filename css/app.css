@@ -214,7 +214,8 @@ fieldset{border:0;margin:4px 0;padding:0}
 .pin.stop::after{content:"";position:absolute;inset:-12px;border-radius:50%}
 .riding .pin.stop{pointer-events:none}
 .choices{display:grid;grid-template-columns:auto auto;gap:6px}
-.choices :last-child{grid-column:1/-1}
+.choices :is(.via,span+button){grid-column:1/-1}
+.maplibregl-popup-content .via{justify-self:center;min-height:36px;margin:-2px 0 -4px;background:none;color:var(--soft);font-weight:500;font-size:14px}
 .choices span{grid-column:1/-1;max-width:200px;padding:4px 6px 0}
 .pin.me{background:#2272d6;width:18px;height:18px;border-width:3px}
 
