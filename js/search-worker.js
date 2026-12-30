@@ -2,7 +2,7 @@
 import { placeSearch, searchAll } from './places.js';
 
 const found = new Map(), loading = new Set(); // region id -> its search
-const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
+const json = (url) => fetch(url, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
 const latest = {}; // for each search box
 
 onmessage = async ({ data }) => {

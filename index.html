@@ -139,7 +139,29 @@
     <a href="https://ko-fi.com/mikevee" target="_blank" rel="noopener"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M3 7h21v2h1.5a5.5 5.5 0 0 1 0 11H23.6A7 7 0 0 1 17 25H10a7 7 0 0 1-7-7ZM24 12v5h1.5a2.5 2.5 0 0 0 0-5ZM13.5 20.5l5-5a2.9 2.9 0 0 0-4.1-4.1l-.9.9-.9-.9a2.9 2.9 0 0 0-4.1 4.1Z"/></svg>Ko-fi</a>
   </footer>
 </main>
-<script type="module" src="js/app.js"></script>
+<script>
+// Browsers keep files for ten minutes, so just after an update a page could run with old code. Ask whether each file has changed before
+// the app starts: the answer is short when it hasn't, and a changed one replaces the copy the browser kept.
+(async () => {
+  const code = ['addr', 'app', 'directions', 'finder', 'gpx', 'graph', 'map', 'menu', 'phone', 'place', 'places', 'ride', 'search-worker', 'turns', 'worker'];
+  const dated = (url, cache) => fetch(url, { cache }).then(async (r) => { await r.blob(); return Date.parse(r.headers.get('last-modified')) || 0; });
+  const style = 'css/app.css', page = location.href.split('#')[0];
+  const check = async () => {
+    const kept = await dated(style, 'force-cache');
+    const [now, css] = await Promise.all([dated(page, 'no-cache'), dated(style, 'no-cache'), ...code.map((name) => dated(`js/${name}.js`, 'no-cache'))]);
+    // The page and its style are already in use, so newer ones need a reload. Once only for each update, whatever happens.
+    const update = String(Math.max(now, css));
+    if ((now > Date.parse(document.lastModified) || css > kept) && sessionStorage.getItem('quiet-ride-update') !== update) {
+      sessionStorage.setItem('quiet-ride-update', update);
+      location.reload();
+      return true;
+    }
+  };
+  // With no connection, or a very slow one, start with what there is.
+  const reloading = await Promise.race([check().catch(() => false), new Promise((done) => setTimeout(done, 4000))]);
+  if (!reloading) document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: 'js/app.js' }));
+})();
+</script>
 <!-- Counts visits. The page address it sends never holds a place: keep it that way if links ever carry a ride. -->
 <script data-goatcounter="https://lemonsqueezy.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>

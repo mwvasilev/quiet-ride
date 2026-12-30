@@ -498,7 +498,7 @@ worker.onmessage = ({ data }) => {
   waiting.get(data.id)(data);
   waiting.delete(data.id);
 };
-const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
+const json = (url) => fetch(url, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(url); return r.json(); });
 
 /** Download the region's roads for the worker, and its places for the search. */
 function load() {
