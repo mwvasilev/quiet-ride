@@ -5,6 +5,7 @@ where to (or nowhere, for a loop), any stops on the way, how long, and how much 
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+Toronto, the rest of the GTA and Hamilton have a page and a map of their own: [mwvasilev.github.io/quiet-ride/toronto](https://mwvasilev.github.io/quiet-ride/toronto/).
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
@@ -34,6 +35,8 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |
 | `js/menu.js` | The menus on the start screen |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
+| `js/place.js` | Which regions and which map each page has |
+| `toronto/index.html` | Toronto's page, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
 | `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
 ## Regions
@@ -57,6 +60,16 @@ Inside the City of Vancouver, the bike lanes were checked against the city's own
 lanes by length are a path or separated lane here, 99% of its painted lanes have at least a painted lane, and 99% of its local street bikeways are quiet or better.
 Of the city's protected lanes that run along a street, 74% are shown as separated lanes and 18% as paths.
 
+### Toronto
+The page at `toronto/` is the same app with other files: `data/toronto.*`, listed in `data/toronto.regions.json`. It is one region, so a ride can go from
+Hamilton to Oshawa. It covers the City of Toronto, Peel, York, Halton and Durham regions, and Hamilton. The Toronto Islands are in it, with rides of their own.
+Its first download is about 14 MB of roads and parks, and 9 MB more for the search. Each page keeps its own last region and unfinished ride on the phone, and they share the other choices.
+Someone whose phone is in the other page's area gets a link to it.
+
+Traffic is counted inside the City of Toronto only: 10,777 counts since 2010. Everywhere else it is estimated from the kind of road. Of the counted roads there,
+99 in 100 main roads are busy, and so are more than half of the collectors whatever their speed limit, so a collector nobody has counted is taken for a busy road
+on this map. About 7 in 10 residential streets carry under 1,500 vehicles a day, and 1 in 20 over 4,000.
+
 ## How it decides
 Each stretch of road is one of four kinds:
 
@@ -75,7 +88,7 @@ Calm streets on a signed bike route cost a little less than the ones beside them
 
 A highway (a trunk road, or any busy road signed 80 km/h or more) costs two and a half times what a busy street does, so a ride from Victoria to Duncan
 takes the Sooke Hills and Cowichan Valley trails and not the Malahat. It is still offered when the other ways are much longer, unless busy roads are off.
-Only Southern Vancouver Island's file has this so far; the others get it when they are next rebuilt.
+Only the files for Southern Vancouver Island and Toronto have this so far; the others get it when they are next rebuilt.
 
 "Colour roads" shows every road on the map by these kinds. It is drawn from the file the route finder already has, so it downloads nothing more.
 Driveways, parking lots, rough trails and places to walk the bike are left out, and a lane in one direction only counts as a lane.
@@ -120,14 +133,17 @@ Add the region to `tools/regions.json`, then:
     python3 tools/fetch_dem.py REGION dem.tif
     python3 tools/build_region.py REGION extract.osm.pbf dem.tif
     python3 tools/mark_separated.py REGION extract.osm.pbf   # which paths are separated bike lanes
-    python3 tools/build_addresses.py REGION NAR.zip   # street addresses, BC only; needs pyarrow
+    python3 tools/build_addresses.py REGION NAR.zip   # street addresses, Canada only; needs pyarrow
 
 and list it in `data/regions.json`. The map underneath is built once for all regions, from an extract a little larger than its box in `tools/regions.json`:
 
     python3 tools/build_region.py map extract.osm.pbf work
     tools/build_tiles.sh work        # needs tippecanoe 2.79
 
- `--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
+Toronto's own map is `toronto-map`, packed with `tools/build_tiles.sh work data/toronto.map.pmtiles`. Its traffic counts come from `tools/toronto_counts.py`,
+and Lake Ontario, which no extract holds whole, from `tools/fetch_lakes.py`.
+
+`--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
 
 ## Sources
 | What | Source |
@@ -136,7 +152,8 @@ and list it in `data/regions.json`. The map underneath is built once for all reg
 | Shops and other businesses | [Overture Maps](https://docs.overturemaps.org/attribution) places, release 2026-12-16.0, in `data/*.businesses.json`: names, kinds, positions and streets, filtered and reworded here. Data from Meta, Microsoft and others (CDLA-Permissive-2.0), AllThePlaces (CC0) and Foursquare (© 2024 Foursquare Labs, Inc., [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)). Trades, and practices that go by a person's own name, are left out, since many are run from home. `tools/given_names.txt`, from the 1990 United States census (public domain), helps to spot those |
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
-| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver list is the register alone |
+| Traffic counts, Toronto | City of Toronto, [Traffic Volumes - Midblock Vehicle Speed, Volume and Classification Counts](https://open.toronto.ca/dataset/traffic-volumes-midblock-vehicle-speed-volume-and-classification-counts/), December 2026. Contains information licensed under the Open Government Licence – Toronto |
+| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver and Toronto lists are the register alone |
 
 No Capital Regional District bike map data is used, because its terms don't allow it.
 

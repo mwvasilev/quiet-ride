@@ -155,7 +155,9 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
 
 
 # Towns that are also first names.
-PLACE_WORDS = {"victoria", "sidney", "duncan", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour"}
+PLACE_WORDS = {"victoria", "sidney", "duncan", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour",
+               "vaughan", "markham", "milton", "clarkson", "weston", "malton", "burlington", "ajax", "whitby", "newmarket", "georgina", "king", "york",
+               "hamilton", "dundas", "oakville", "brampton", "caledon", "scarborough", "toronto", "ontario"}
 
 
 def someone(name):
@@ -172,7 +174,10 @@ def someone(name):
 CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|Mill Bay|Cobble Hill|Shawnigan Lake|Cowichan Bay|Duncan|" \
          "Lake Cowichan|Crofton|Chemainus|Ladysmith|Nanaimo|Lantzville|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
          "(Port )?Coquitlam|Port Moody|New Westminster|White Rock|" \
-         "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz"
+         "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz|" \
+         "Toronto|(North |East )?York|Scarborough|Etobicoke|Mississauga|Brampton|Caledon|Bolton|Vaughan|Woodbridge|Maple|Thornhill|Concord|" \
+         "Richmond Hill|Markham|Unionville|Stouffville|Aurora|Newmarket|King City|Georgina|Keswick|Pickering|Ajax|Whitby|Oshawa|Bowmanville|" \
+         "Uxbridge|Port Perry|Oakville|Burlington|Milton|Georgetown|Acton|Hamilton|Dundas|Ancaster|Stoney Creek|Waterdown"
 
 
 def in_the_right_place(rows, pbf, region):
@@ -230,7 +235,7 @@ def from_overture(release, conf):
         tree, sort = (p["taxonomy"] or {}).get("hierarchy") or [""], p["basic_category"] or ""
         kind = next((KINDS[k] for k in (sort, *reversed(tree)) if k in KINDS), KEEP.get(tree[0]))
         name = re.sub(r"\s+", " ", p["names"]["primary"] or "").strip()
-        name = re.sub(r",? (BC|B\.C\.?|British Columbia)(,? Canada)?\.?$", "", name)
+        name = re.sub(r",? (BC|B\.C\.?|British Columbia|ON|Ont\.?|Ontario)(,? Canada)?\.?$", "", name)
         name = re.sub(rf", ({CITIES})$", "", name)
         if not kind or DROP & {sort, *tree} or len(name) > 60 \
                 or p["operating_status"] in ("permanently_closed", "temporarily_closed"):
