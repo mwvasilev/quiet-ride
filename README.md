@@ -9,7 +9,8 @@ Toronto, the rest of the GTA and Hamilton have a page and a map of their own: [m
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
-A new rider gets an intro first. "How it works" at the foot of the panel, or in the road types on a phone, brings it back.
+A new rider is asked where they want to ride, and the app remembers it. "How it works", at the foot of the panel or in the road types on a phone,
+explains the app and why it was built, and has "Ride somewhere else" to change the area. A new region needs a button there, which a test checks.
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 

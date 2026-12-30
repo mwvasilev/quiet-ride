@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-/** The front page turned into Toronto's: the same page, with the other map and its own words about where it works. */
+/** The front page turned into Toronto's: the same page, with the other map. */
 export function toronto(page) {
   const swap = (from, to) => {
     if (page.split(from).length !== 2) throw new Error(`Expected once in index.html: ${from}`);
@@ -12,8 +12,6 @@ export function toronto(page) {
   swap('<html lang="en" data-place="bc">\n<head>\n<meta charset="utf-8">', '<!-- Made from index.html by tools/build_pages.mjs. Edit that one. -->\n<html lang="en" data-place="toronto">\n<head>\n<meta charset="utf-8">\n<base href="../">');
   swap('<title>Lemon Squeezy</title>', '<title>Lemon Squeezy Toronto</title>');
   swap('content="Plan an easy bike ride on calm streets and trails, by', 'content="Plan an easy bike ride on calm streets and trails around Toronto, by');
-  swap('Quiet bike rides from Victoria to Nanaimo, in Vancouver and on the Gulf Islands', 'Quiet bike rides in Toronto, across the GTA and in Hamilton');
-  swap('In Toronto or Hamilton? <a href="toronto/">Open the Toronto map</a>', 'In BC? <a href="./">Open the BC map</a>');
   return page;
 }
 

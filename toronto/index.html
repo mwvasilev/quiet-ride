@@ -16,7 +16,12 @@
 <link rel="stylesheet" href="css/app.css">
 <script>
 // Before anything is drawn, so that metal mode doesn't start with a yellow flash. js/app.js takes over from here.
-{ let look; try { look = JSON.parse(localStorage.getItem('quiet-ride-choices'))?.look; } catch { /* private browsing */ }
+{ let look; try {
+    const choices = JSON.parse(localStorage.getItem('quiet-ride-choices'));
+    look = choices?.look;
+    // Whoever chose Toronto gets its page from the front page too, unless a ride is under way here.
+    if (document.documentElement.dataset.place === 'bc' && choices?.page === 'toronto' && !localStorage.getItem('quiet-ride-under-way')) location.replace('toronto/');
+  } catch { /* private browsing */ }
   document.documentElement.dataset.look = look || (matchMedia('(prefers-color-scheme: dark)').matches ? 'metal' : 'lemon'); }
 </script>
 </head>
@@ -52,12 +57,27 @@
   <ol id="directions-rows"></ol>
 </section>
 
-<dialog id="intro" aria-labelledby="intro-title" tabindex="-1" autofocus>
+<dialog id="welcome" class="front" aria-labelledby="welcome-title" tabindex="-1" autofocus>
   <div class="cover"><i class="logo"></i><i class="bike"></i></div>
   <div class="words">
-    <h1 id="intro-title">Quiet bike rides in Toronto, across the GTA and in Hamilton</h1>
-    <p class="lead">Made for riding with a kid in tow, or a slow Sunday.</p>
-    <h2>How it works</h2>
+    <h1 id="welcome-title">Where are you riding?</h1>
+    <!-- One for each region of each page in js/place.js. -->
+    <div class="areas">
+      <button type="button" data-page="bc" data-region="victoria"><b>Victoria</b><span>and up the island to Nanaimo</span></button>
+      <button type="button" data-page="bc" data-region="vancouver"><b>Vancouver</b><span>and the Fraser Valley</span></button>
+      <button type="button" data-page="bc" data-region="gulf"><b>Gulf Islands</b><span>Salt Spring, Galiano, Pender and more</span></button>
+      <button type="button" data-page="toronto" data-region="toronto"><b>Toronto</b><span>with the GTA and Hamilton</span></button>
+    </div>
+    <p class="fine">Next, your browser will ask for your location, so that rides can start where you are. It stays on your phone.</p>
+    <button type="button" class="quiet" id="welcome-stop" hidden>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="intro" class="front" aria-labelledby="intro-title" tabindex="-1" autofocus>
+  <div class="cover"><i class="logo"></i><i class="bike"></i></div>
+  <div class="words">
+    <h1 id="intro-title">How it works</h1>
+    <p class="lead">Quiet bike rides, made for riding with a kid in tow, or a slow Sunday.</p>
     <ol>
       <li><b>Say where, or just how long.</b> With nowhere to go, it plans a loop that brings you back.</li>
       <li><b>Pick your setup.</b> An e-bike with a trailer and a kid on their own bike don’t go the same speed, so ride times change to match. You choose how much traffic and how many hills are fine.</li>
@@ -66,8 +86,8 @@
     <h2>Why I built it</h2>
     <p>Google Maps is built for the common denominator: getting there and back. It often sends you down some very crappy roads.</p>
     <p>Other apps are aimed more at performance riders. I couldn’t find one that was simple, really easy to use and built for families, or that adjusted the time for different bike setups. So I made this.</p>
-    <p class="fine">It can’t promise that a road is safe. Some traffic is counted, and the rest is estimated. Your browser will ask for your location, so that rides can start where you are. It stays on your phone.</p>
-    <p class="fine">In BC? <a href="./">Open the BC map</a></p>
+    <p class="fine">It can’t promise that a road is safe. Some traffic is counted, and the rest is estimated. Your browser asks for your location, so that rides can start where you are. It stays on your phone.</p>
+    <button type="button" class="quiet" id="elsewhere">Ride somewhere else</button>
   </div>
   <div class="start"><button type="button" class="main" id="intro-done">Let’s ride</button></div>
 </dialog>
