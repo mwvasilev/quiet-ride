@@ -82,7 +82,9 @@ The page at `ottawa/` works like Toronto's, with `data/ottawa.*`. It is one regi
 the regional trails: west to Smiths Falls, Renfrew and Pembroke (Ottawa Valley and Algonquin trails), up the Quebec side to Waltham (Cycloparc PPJ), north to Wakefield and Maniwaki
 (Voie Verte Chelsea, Véloroute des Draveurs), and east to Hawkesbury and the Quebec border (Prescott and Russell trail). Its first download is about 7 MB, and the search adds about 3 MB more.
 
-All traffic there is estimated from the kind of road for now. The parkways in Gatineau Park are taken for busy roads all the time, though they are closed to cars on some mornings and all winter.
+Traffic is counted in Ottawa (2,489 city counts, 2022 to 2025), in Gatineau (3,116 city counts, 2016 to 2023) and on the roads Quebec's transport ministry looks after (yearly averages,
+some of which the ministry works out from counts nearby). Elsewhere, and on most small streets, it is estimated from the kind of road. Ottawa's counts say that collectors signed 40 km/h are mostly
+not busy, so there an uncounted one is taken for busy from 50 km/h up. The parkways in Gatineau Park are taken for busy roads all the time, though they are closed to cars on some mornings and all winter.
 The Véloroute des Draveurs has 6 km north of Kazabazua that OpenStreetMap records as in very bad shape, so rides leave it there unless rough trails are on.
 Winter closures of paths are not known to the app.
 
@@ -171,6 +173,9 @@ and Lake Ontario, which no extract holds whole, from `tools/fetch_lakes.py`. Ott
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
 | Traffic counts, Toronto | City of Toronto, [Traffic Volumes - Midblock Vehicle Speed, Volume and Classification Counts](https://open.toronto.ca/dataset/traffic-volumes-midblock-vehicle-speed-volume-and-classification-counts/), December 2026. Contains information licensed under the Open Government Licence – Toronto |
+| Traffic counts, Ottawa | City of Ottawa, [Transportation Midblock Volume](https://open.ottawa.ca/), 2022 to 2025. Contains information licensed under the Open Government Licence – City of Ottawa. Made with `tools/ottawa_counts.py` |
+| Traffic counts, Gatineau | Ville de Gatineau, [Débits de circulation](https://www.donneesquebec.ca/recherche/dataset/debits-de-circulation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: street names come from OpenStreetMap. Made with `tools/quebec_counts.py EXTRACT.osm.pbf` |
+| Traffic, Quebec's numbered roads | Ministère des Transports et de la Mobilité durable du Québec, [Débit de circulation](https://www.donneesquebec.ca/recherche/dataset/debit-de-circulation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: road sections are turned into points. Made with the same tool |
 | Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver, Toronto and Ottawa lists are the register alone |
 
 No Capital Regional District bike map data is used, because its terms don't allow it.

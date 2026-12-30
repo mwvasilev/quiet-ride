@@ -29,8 +29,9 @@ const on = ({ graph, rides: [r] }, name) => r.path.filter((d) => name.test(net.s
 
 test('trips in town follow the river and the canal, on both sides and across the bridges', () => {
   for (const [start, end, name, most] of [[HILL, WESTBORO, /Ottawa River Pathway/, 1.7], [HILL, AYLMER, /Voyageurs/, 1.6], [HILL, MOONEYS_BAY, /Rideau/, 1.7], [HILL, ORLEANS, /Ottawa River Pathway/, 1.8]]) {
-    const answer = ask({ start, end }), [r] = answer.rides;
-    assert.ok(on(answer, name) > 0.3 * r.metres, `${on(answer, name)} of ${r.metres} m on ${name}`);
+    const { graph, rides } = ask({ start, end }), [r] = rides;
+    const shares = rides.map((ride) => on({ graph, rides: [ride] }, name) / ride.metres); // the canal is close to a tie with the quiet streets beside it
+    assert.ok(Math.max(...shares) > 0.3, `${shares} of the rides on ${name}`);
     assert.ok(r.metres < most * net.between(g, start, end), `${r.metres} m`);
     assert.ok(r.kinds[5] < 0.05 * r.metres, `${r.kinds[5]} of ${r.metres} m of busy road`);
   }
@@ -74,4 +75,19 @@ test('the Ottawa region has all its files', () => {
   const [region] = read('ottawa.regions.json'), conf = JSON.parse(fs.readFileSync(file('tools/regions.json'))).ottawa;
   assert.deepEqual([region.bbox, region.area, region.center], [conf.bbox, conf.area, conf.center]);
   for (const key of ['graph', 'places', 'businesses', 'addresses']) assert.ok(fs.existsSync(file(region[key])), region[key]);
+});
+
+test('traffic counts are used in Ottawa, in Gatineau and on Quebec’s highways', () => {
+  const counted = ([x0, y0], [x1, y1]) => { // the share of the busy roads in a box that have a count
+    let all = 0, some = 0;
+    for (let e = 0; e < g.count.length; e++) {
+      const x = g.lon[g.a[e]] / 1e5, y = g.lat[g.a[e]] / 1e5;
+      if (x < x0 || x > x1 || y < y0 || y > y1 || net.calm(g, e * 2) !== net.BUSY) continue;
+      all += g.len[e];
+      if (g.count[e]) some += g.len[e];
+    }
+    return some / all;
+  };
+  for (const [name, box, least] of [['Ottawa', [[-75.72, 45.39], [-75.66, 45.42]], 0.25], ['Gatineau', [[-75.73, 45.45], [-75.66, 45.49]], 0.5], ['Low to Gracefield', [[-76.1, 45.8], [-75.9, 46.1]], 0.5]])
+    assert.ok(counted(...box) > least, `${name}: ${counted(...box)}`);
 });

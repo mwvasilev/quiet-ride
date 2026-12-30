@@ -174,10 +174,11 @@ def estimate(tags):
         return BUSY
     if kind == "tertiary":
         # Victoria's counts say most collectors signed 40 or more are busy, and most signed 30 are not. Toronto's say most are busy, whatever the sign.
+        # Of Ottawa's, 6 in 7 signed 40 are not busy, and nearly half of those signed 50 are, so there it starts at 50 ("busy_from").
         if CONF.get("busy_collectors"):
             return BUSY
         limit = tags.get("maxspeed", "30").split()[0]
-        return BUSY if limit.isdigit() and int(limit) >= 40 else SOME
+        return BUSY if limit.isdigit() and int(limit) >= CONF.get("busy_from", 40) else SOME
     if kind == "unclassified":
         return SOME
     return QUIET
@@ -484,8 +485,8 @@ def height(xy):
 # ---------------------------------------------------------------- traffic counts
 
 counts = []
-if CONF.get("counts"):
-    for lat, lon, street, vehicles, year in json.load(open(CONF["counts"]))["counts"]:
+for source in [CONF["counts"]] if isinstance(CONF.get("counts"), str) else CONF.get("counts", []):
+    for lat, lon, street, vehicles, year in json.load(open(source))["counts"]:
         if year >= OLDEST_COUNT:
             counts.append((*TO_UTM.transform(lon, lat), street, vehicles, year))
 SUFFIX = {"street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "place": "pl", "crescent": "cres",
@@ -498,7 +499,9 @@ def street_key(name):
     return " ".join(SUFFIX.get(w, w) for w in name.lower().replace(".", "").replace("'", "").split())
 
 
-# A count without a street belongs to the road it was taken on.
+# A count without a street, or on one that the map spells another way, belongs to the road it was taken on.
+known_streets = {street_key(t["name"]) for t, _, _ in ways if t.get("name")}
+counts = [(x, y, street if street_key(street) in known_streets else "", *rest) for x, y, street, *rest in counts]
 if any(not c[2] for c in counts):
     roads = [(t["name"], LineString([TO_UTM.transform(*nodes[i]) for i in ids])) for t, ids, _ in ways if t.get("name") and t["highway"] in DRIVE]
     tree = shapely.STRtree([line for _, line in roads])
@@ -506,6 +509,7 @@ if any(not c[2] for c in counts):
         near = tree.query_nearest(Point(x, y), max_distance=15) if not street else ()
         if len(near):
             counts[i] = (x, y, roads[near[0]][0], *rest)
+    print(len(counts), "counts,", sum(not c[2] for c in counts), "on no known street")
 by_street = collections.defaultdict(list)
 for i, c in enumerate(counts):
     by_street[street_key(c[2])].append(i)
