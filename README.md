@@ -10,7 +10,8 @@ Toronto, the rest of the GTA and Hamilton have a page and a map of their own: [m
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
 A new rider is asked where they want to ride, and the app remembers it. "How it works", at the foot of the panel or in the road types on a phone,
-explains the app and why it was built, and has "Ride somewhere else" to change the area. The Gulf Islands have no button there: being on one, or searching for a place on one, opens them.
+explains the app and why it was built, and has "Ride somewhere else" to change the area. Each area has a direct link, which skips the question: `/vancouver`, `/vancouver-island` and `/toronto`.
+The Gulf Islands have no button there: being on one, or searching for a place on one, opens them.
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
 
@@ -19,7 +20,7 @@ No server plans the rides. The road map for your region downloads once and the r
 Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
 the phone so that it survives the page reloading, and is deleted when you end it or arrive.
 
-Visits are counted with [GoatCounter](https://www.goatcounter.com). It is told that the page was opened, the link that led to it and the
+Visits are counted with [GoatCounter](https://www.goatcounter.com). It is told which page was opened (the front page or an area's), the link that led to it and the
 size of the screen, and sees the browser and IP address as any website does. It is never told your location, the places you search for or your rides.
 
 ## Run it
@@ -38,7 +39,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/storm.js` | Thunder and lightning for a switch to metal mode |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/place.js` | Which regions and which map each page has |
-| `toronto/index.html` | Toronto's page, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
+| `vancouver/`, `vancouver-island/`, `toronto/` | A page for each area, for direct links, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
 | `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
 GitHub Pages lets browsers keep files for ten minutes. So that an update never mixes old and new ones, the page asks whether its files have changed

@@ -6,7 +6,7 @@ import { rideScreen, underWay } from './ride.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
 import { storm, hushStorm } from './storm.js';
-import { place, elsewhere, PLACES, here as thisPage } from './place.js';
+import { place, elsewhere } from './place.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -32,14 +32,15 @@ const share = (part, whole) => {
 // ------------------------------------------------------------------ what the rider asked for
 
 // Choices are remembered on this phone. Places are not.
-const SAVED = 'quiet-ride-choices', PICKED = 'quiet-ride-picked', LAST = `quiet-ride-region${place.keys}`;
+const SAVED = 'quiet-ride-choices', LAST = `quiet-ride-region${place.keys}`;
 const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
 let stops = []; // the same, for places to call at on the way, in any order
 const MOST_STOPS = 8;
-let picked = false; // did they say where to ride, on this visit? Then where the phone is doesn't change it
+const AREA = document.documentElement.dataset.region; // the region this page is for. The front page has none
+let picked = !!AREA; // did they say where to ride? Then where the phone is doesn't change it
 let away = null; // the page for where the phone is, when that is not this one
 let here = null, regions = [], region, map, ride, list, seed = 1, stretch = false;
 
@@ -807,68 +808,48 @@ function download(r) {
 
 // ------------------------------------------------------------------ start up
 
-/** Show one of the screens that cover the whole app. Done when it closes, with what it was closed with. */
+/** Show one of the screens that cover the whole app. Done when it closes. */
 function front(box) {
-  box.returnValue = '';
   box.showModal();
   box.focus(); // not the button, which would light up its outline
   box.scrollTop = 0;
-  return new Promise((done) => box.addEventListener('close', () => done(box.returnValue), { once: true }));
+  return new Promise((done) => box.addEventListener('close', done, { once: true }));
 }
 
-/** Ask where to ride. Gives the region's id, or nothing if they closed it. One with a page of its own opens there instead. */
-async function askWhere() {
-  const id = await front($('welcome'));
-  choices.met = true;
-  save();
-  return id;
-}
-for (const button of document.querySelectorAll('.areas button')) {
-  button.addEventListener('click', () => {
-    const { page, region: id } = button.dataset;
-    Object.assign(choices, { met: true, page }); // the front page opens Toronto's next time, if that is where they ride
+// Each area on the first screen is a link to its page, so all that is left to do is remember the choice.
+for (const link of document.querySelectorAll('.areas a')) {
+  link.addEventListener('click', (event) => {
+    Object.assign(choices, { met: true, page: link.dataset.page }); // the front page opens Toronto's next time, if that is where they ride
     save();
-    if (page === thisPage) return $('welcome').close(id);
-    try {
-      localStorage.setItem(`quiet-ride-region${PLACES[page].keys}`, id);
-      sessionStorage.setItem(PICKED, page);
-    } catch { /* private browsing: the other page asks again */ }
-    location.href = new URL(PLACES[page].page, document.baseURI);
+    if (link.dataset.region !== AREA) return;
+    event.preventDefault(); // it is this page
+    $('welcome').close();
+    picked = true;
+    if (region.id === AREA) return;
+    if (form.hidden) back();
+    useRegion(regions.find((r) => r.id === AREA));
+    map.go(region.center, 11.6);
   });
 }
 $('welcome-stop').addEventListener('click', () => $('welcome').close());
-
-/** Plan somewhere else from now on, because they said so. */
-function rideIn(next) {
-  picked = true;
-  if (next === region) return;
-  if (form.hidden) back();
-  useRegion(next);
-  say('');
-  if (here && inside(here)) map.go(here, 13);
-  else map.go(next.center, 11.6);
-}
-$('elsewhere').addEventListener('click', async () => {
+$('elsewhere').addEventListener('click', () => {
   $('intro').close();
   $('welcome-stop').hidden = false;
   document.querySelector('#welcome .fine').hidden = true; // it has asked by now
-  for (const button of document.querySelectorAll('.areas button')) button.dataset.region === region.id ? button.setAttribute('aria-current', 'true') : button.removeAttribute('aria-current');
-  const id = await askWhere();
-  if (id) rideIn(regions.find((r) => r.id === id));
+  for (const link of document.querySelectorAll('.areas a')) link.dataset.region === region.id ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current');
+  front($('welcome'));
 });
 $('intro').querySelector('.words').append(document.querySelector('.credits').cloneNode(true));
 $('intro-done').addEventListener('click', () => $('intro').close());
 for (const button of document.querySelectorAll('.about')) button.addEventListener('click', () => front($('intro')));
 
 (async () => {
-  try {
-    picked = sessionStorage.getItem(PICKED) === thisPage; // on the page they came from
-    sessionStorage.removeItem(PICKED);
-  } catch { /* private browsing */ }
-  const answer = choices.met || underWay() ? null : askWhere();
+  // Someone new is asked where to ride, unless a link brought them to one area's page.
+  const asked = AREA || choices.met || underWay() ? null : front($('welcome')).then(() => { choices.met = true; save(); });
   regions = await json(place.regions);
-  // The last region used is the best guess until the phone says where it is.
-  region = regions.find((r) => r.id === lastRegion()) || regions[0];
+  // On the front page the last region used is the best guess until the phone says where it is.
+  region = regions.find((r) => r.id === (AREA || lastRegion())) || regions[0];
+  if (AREA) try { localStorage.setItem(LAST, AREA); } catch { /* private browsing */ }
   map = await createMap(regions, region, {
     onPick: (which, at) => {
       if (form.hidden && (which !== 'via' || stops.length >= MOST_STOPS || regionAt(at) !== region)) back();
@@ -898,9 +879,8 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
     $('drop').onclick = () => { $('resume').hidden = true; unfinished.forget(); };
   }
   show();
-  const id = await answer; // before the roads download, so that only the right ones do
-  if (id) rideIn(regions.find((r) => r.id === id));
-  if (!loaded) load();
+  await asked; // before the roads download, so that only the right ones do
+  load();
   map.onMoved(paintView);
   if (choices.colours) colourRoads(true);
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
