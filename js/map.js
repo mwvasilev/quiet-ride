@@ -27,6 +27,7 @@ const empty = { type: 'FeatureCollection', features: [] };
 
 // One map lies under every region and the sea and land between them. Only the parts in view are downloaded.
 const BASE = { url: place.map, bounds: place.bounds };
+const mapUrl = () => new URL(BASE.url, document.baseURI).href;
 
 function style(regions, c) {
   const color = byKind(c), text = (color) => ({ 'text-color': color, 'text-halo-color': c.halo, 'text-halo-width': 1.6 });
@@ -39,7 +40,7 @@ function style(regions, c) {
   return {
     version: 8,
     sources: {
-      base: { type: 'vector', url: `pmtiles://${new URL(BASE.url, document.baseURI)}`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
+      base: { type: 'vector', url: `pmtiles://${mapUrl()}`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       ...Object.fromEntries(regions.flatMap((_, i) => [`streets${i}`, `network${i}`].map((id) => [id, { type: 'geojson', data: empty, tolerance: 0.6 }]))),
       others: { type: 'geojson', data: empty },
       back: { type: 'geojson', data: empty },
@@ -102,6 +103,23 @@ function arrow(color) {
   return x.getImageData(0, 0, 32, 32);
 }
 
+// GitHub's servers hold the same file with different times, so their ETags ("time-size") differ. By ETag, the map would look as if
+// it kept changing, and pieces of it would stay blank. So a map file has only changed if its size has.
+export function mapFile(url, { FetchSource, EtagMismatch, PMTiles } = window.pmtiles) {
+  class MapFile extends FetchSource {
+    async getBytes(offset, length, signal, known) {
+      const got = await super.getBytes(offset, length, signal);
+      const size = got.etag?.split('-').pop();
+      if (known && size && size !== known) {
+        this.mustReload = true;
+        throw new EtagMismatch('The map file has changed');
+      }
+      return { ...got, etag: size };
+    }
+  }
+  return new PMTiles(new MapFile(url));
+}
+
 const feature = (points, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: points } });
 
 export async function createMap(regions, region, { onPick, canStop, onChoose, onRemove, look }) {
@@ -110,7 +128,9 @@ export async function createMap(regions, region, { onPick, canStop, onChoose, on
   paintPage();
   await document.fonts.load('600 14px Figtree').catch(() => {});
   maplibregl.setWorkerUrl(new URL('../vendor/maplibre/maplibre-gl-worker.mjs', import.meta.url).href);
-  maplibregl.addProtocol('pmtiles', new window.pmtiles.Protocol().tile);
+  const protocol = new window.pmtiles.Protocol();
+  protocol.add(mapFile(mapUrl()));
+  maplibregl.addProtocol('pmtiles', protocol.tile);
   const map = new maplibregl.Map({ container: 'map', style: style(regions, colours), center: region.center, zoom: 11.6, minZoom: 8, maxZoom: 18,
     maxBounds: BASE.bounds, dragRotate: false, pitchWithRotate: false, attributionControl: false });
   map.addControl(new maplibregl.AttributionControl({ compact: false }), 'top-right');
