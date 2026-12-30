@@ -113,6 +113,7 @@ body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hid
 .front .start{position:sticky;bottom:0;padding:10px 20px calc(14px + env(safe-area-inset-bottom));background:var(--paper)}
 .front .main{max-width:520px;margin:0 auto}
 #colours{position:absolute;right:12px;top:calc(32px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+@media(max-width:349px){#colours{top:calc(82px + env(safe-area-inset-top))}} /* no room beside the logo */
 #colours-on{display:flex;align-items:center;gap:3px;height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);padding:0 14px 0 12px;font-weight:600;font-size:15px}
 #colours-on i{width:4px;height:16px;border-radius:2px;background:var(--road-0)}
 #colours-on i+i{background:var(--road-2)}
