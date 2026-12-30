@@ -365,22 +365,24 @@ if MAP_ONLY:
         if len(near):
             shops[min(near, key=lambda i: (order[i], spots.geometries[i].distance(spot)))] += 1
 
-    def town(i):
-        """How much of a town it is, and the zoom from which to name it."""
-        n, big = shops[i], people.get(towns[i][0], 0)
-        if order[i] == 0 and big >= 40000 or n >= 60:
-            zoom = 8
-        else:
-            zoom = 9 if n >= 15 or big >= 40000 else 10 if n >= 8 else 11 if n else 12
-        return n + (big // 1000 if order[i] == 0 else 0), zoom
-
-    labels = []
-    for i in sorted(range(len(towns)), key=lambda i: -town(i)[0]):
-        (n, k, lon, lat, p, _), (size, zoom) = towns[i], town(i)
-        if any(x[1]["n"] == n and math.hypot(x[0].x - lon, x[0].y - lat) < 0.15 for x in labels):
-            continue  # a few are on the map twice
-        labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "s": -size, "z": zoom}, zoom))
-    print("named from zoom:", {z: sorted(x[1]["n"] for x in labels if x[2] == z) for z in range(8, 13)})
+    # Zoomed out, only a few big cities. Each step in adds the next biggest that are far enough from every name already there,
+    # so a small town is only named early when it is the main place for a long way around.
+    big = [people.get(x[0], 0) for x in towns]
+    score = [shops[i] + (big[i] // 1000 if order[i] == 0 else 0) for i in range(len(towns))]
+    steps = [(8, 20000, lambda i: order[i] == 0 and big[i] >= 75000 and shops[i] >= 60), (9, 10000, lambda i: big[i] >= 75000),
+             (9, 20000, lambda i: shops[i] >= 60), (10, 5000, lambda i: shops[i] >= 15 or big[i] >= 40000),
+             (11, 2500, lambda i: shops[i] >= 8 or big[i] >= 15000), (12, 0, lambda i: shops[i]), (13, 0, lambda i: True)]
+    labels, waiting = [], sorted(range(len(towns)), key=lambda i: -score[i])
+    for zoom, apart, enough in steps:
+        for i in waiting[:]:
+            n, k, lon, lat, p, _ = towns[i]
+            gaps = [(spots.geometries[i].distance(to_utm(x[0])), x[1]["n"]) for x in labels]
+            if any(n == other and gap < 13000 for gap, other in gaps):
+                waiting.remove(i)  # a few are on the map twice
+            elif enough(i) and all(gap >= apart for gap, _ in gaps):
+                waiting.remove(i)
+                labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "s": -score[i], "z": zoom}, zoom))
+    print("named from zoom:", {z: sorted(x[1]["n"] for x in labels if x[2] == z) for z in range(8, 14)})
 
     # Neighbourhoods come in a few at a time: each step in, the best known ones that are far enough from every name already there.
     # Best known means the most shops within 600 m, with a head start for those that have an article in Wikipedia or an entry in Wikidata.
