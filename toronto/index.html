@@ -19,8 +19,8 @@
 { let look; try {
     const choices = JSON.parse(localStorage.getItem('quiet-ride-choices'));
     look = choices?.look;
-    // Whoever chose Toronto gets its page from the front page too, unless a ride is under way here.
-    if (!document.documentElement.dataset.region && choices?.page === 'toronto' && !localStorage.getItem('quiet-ride-under-way')) location.replace('toronto/');
+    // Whoever chose Toronto or Ottawa gets its page from the front page too, unless a ride is under way here.
+    if (!document.documentElement.dataset.region && ['toronto', 'ottawa'].includes(choices?.page) && !localStorage.getItem('quiet-ride-under-way')) location.replace(`${choices.page}/`);
   } catch { /* private browsing */ }
   document.documentElement.dataset.look = look === 'metal' ? 'metal' : 'lemon'; }
 </script>
@@ -67,6 +67,7 @@
       <a href="vancouver/" data-page="bc" data-region="vancouver">Vancouver</a>
       <a href="vancouver-island/" data-page="bc" data-region="victoria">Vancouver Island</a>
       <a href="toronto/" data-page="toronto" data-region="toronto">Toronto</a>
+      <a href="ottawa/" data-page="ottawa" data-region="ottawa">Ottawa</a>
     </div>
     <p class="fine">Next, your browser will ask for your location, so that rides can start where you are. It stays on your phone.</p>
     <button type="button" class="quiet" id="welcome-stop" hidden>Cancel</button>

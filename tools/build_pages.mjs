@@ -8,6 +8,7 @@ export const AREAS = {
   vancouver: { place: 'bc', region: 'vancouver', name: 'Vancouver', where: 'around Vancouver' },
   'vancouver-island': { place: 'bc', region: 'victoria', name: 'Vancouver Island', where: 'on Vancouver Island' },
   toronto: { place: 'toronto', region: 'toronto', name: 'Toronto', where: 'around Toronto' },
+  ottawa: { place: 'ottawa', region: 'ottawa', name: 'Ottawa', where: 'around Ottawa and Gatineau' },
 };
 /** The front page turned into an area's: the same page, starting there without asking where to ride. */
 export function areaPage(page, { place, region, name, where }) {

@@ -816,7 +816,7 @@ function front(box) {
 // Each area on the first screen is a link to its page, so all that is left to do is remember the choice.
 for (const link of document.querySelectorAll('.areas a')) {
   link.addEventListener('click', (event) => {
-    Object.assign(choices, { met: true, page: link.dataset.page }); // the front page opens Toronto's next time, if that is where they ride
+    Object.assign(choices, { met: true, page: link.dataset.page }); // the front page opens Toronto's or Ottawa's next time, if that is where they ride
     save();
     if (link.dataset.region !== AREA) return;
     event.preventDefault(); // it is this page

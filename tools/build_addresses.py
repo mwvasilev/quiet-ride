@@ -1,6 +1,6 @@
 """Build the street address list for one region from Statistics Canada's National Address Register.
 
-usage: python3 tools/build_addresses.py REGION NAR.zip     (needs pyarrow; REGION must be in one province)
+usage: python3 tools/build_addresses.py REGION NAR.zip     (needs pyarrow; "province" in regions.json says which to read)
 
 The register is at https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202612.zip (1.6 GB).
 Writes data/REGION.addresses.json as {"origin": [lat, lon], "streets": [[street, city, numbers, lats, lons], ...]}.
@@ -26,13 +26,28 @@ west, south, east, north = conf["bbox"]
 PLACE = ["BG_LATITUDE", "BG_LONGITUDE", "BF_REPPOINT_LATITUDE", "BF_REPPOINT_LONGITUDE"]
 TEXT = ["CIVIC_NO", "CIVIC_NO_SUFFIX", "OFFICIAL_STREET_NAME", "OFFICIAL_STREET_TYPE", "OFFICIAL_STREET_DIR",
         "CSD_ENG_NAME", "CSD_TYPE_ENG_CODE", "MAIL_MUN_NAME"]
-MUNICIPALITY = {"CY", "DM", "T", "VL", "C", "CV", "MU", "TP"}  # the rest are reserves and unincorporated areas, better known by their mailing city
+MUNICIPALITY = {"CY", "DM", "T", "VL", "C", "CV", "MU", "TP", "MÉ", "V"}  # the rest are reserves and unincorporated areas, better known by their mailing city
 # So are the municipalities that a region lists under "mailing": people say Chemainus and Crofton, not North Cowichan.
+# In French the kind of street comes first: Rue Laurier, Boulevard Maloney Est. js/addr.js knows these words too.
+FRENCH = {"RUE": "Rue", "CH": "Chemin", "BOUL": "Boulevard", "AV": "Avenue", "ROUTE": "Route", "RTE": "Route", "MONTÉE": "Montée", "IMP": "Impasse", "RANG": "Rang",
+          "ALLÉE": "Allée", "PLACE": "Place", "CROIS": "Croissant", "PROM": "Promenade", "CÔTE": "Côte", "CERCLE": "Cercle", "TSSE": "Terrasse", "SENT": "Sentier",
+          "RLE": "Ruelle"}
+FRENCH_SIDE = {"N": "Nord", "S": "Sud", "E": "Est", "O": "Ouest", "W": "Ouest"}
+
+
+def street_name(street, kind, side):
+    # "W 41st Ave" is how people write it in BC, not "41st Ave W". In Ontario it is "Queen St W".
+    if kind in FRENCH and "24" in str(conf.get("province")):
+        parts = FRENCH[kind], street, FRENCH_SIDE.get(side, side)
+    else:
+        parts = (street, kind, side) if conf.get("side") == "last" else (side, street, kind)
+    return " ".join(filter(None, parts))
+
 
 streets = collections.defaultdict(dict)
 with zipfile.ZipFile(path) as z:
     for name in z.namelist():
-        if not re.search(rf"Address_{conf.get('province', 59)}.*\.csv$", name):
+        if not re.search(rf"Address_({conf.get('province', 59)})_.*\.csv$", name):
             continue
         table = csv.read_csv(z.open(name), convert_options=csv.ConvertOptions(
             include_columns=TEXT + PLACE, column_types={**{k: pa.string() for k in TEXT}, **{k: pa.float64() for k in PLACE}}))
@@ -42,9 +57,11 @@ with zipfile.ZipFile(path) as z:
         for number, suffix, street, kind, side, city, sort, mail, y, x in zip(*(c.to_pylist() for c in rows.columns)):
             if not number or not street or not inside(conf, x, y):
                 continue
-            # "W 41st Ave" is how people write it in BC, not "41st Ave W". In Ontario it is "Queen St W".
-            whole = " ".join(filter(None, (street, kind, side) if conf.get("side") == "last" else (side, street, kind)))
-            town = city if sort in MUNICIPALITY and city not in conf.get("mailing", ()) else mail.title()
+            whole = street_name(street, kind, side)
+            mail = re.sub(r"(?<=-)(De|Des|Du|La|Le|Les|Et)(?=-)", lambda m: m[0].lower(), mail.title())
+            # The register gives a few hundred homes near Wakefield and Winchester a mailing city at the other end of the province.
+            by_mail = (sort not in MUNICIPALITY or city in conf.get("mailing", ())) and mail not in conf.get("wrong_mailing", ())
+            town = mail if by_mail else city
             streets[whole, town].setdefault((int(number), suffix or ""), (round(y * 1e5), round(x * 1e5)))
 
 # A few homes have no town in the register. They get the one of the closest home that has.
