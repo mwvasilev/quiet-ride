@@ -33,6 +33,7 @@ function style(regions, c) {
     layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, ...more } });
   const labels = (id, filter, size, color, more = {}) => ({ id, type: 'symbol', source: 'base', 'source-layer': 'labels', filter,
     layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': size, 'text-max-width': 7, 'symbol-sort-key': ['get', 'w'], ...more }, paint: text(color) });
+  const due = ['<=', ['coalesce', ['get', 'z'], 0], ['zoom']]; // z: the zoom a place is named from
   const green = (k, color) => ({ id: `green-${k}`, type: 'fill', source: 'base', 'source-layer': 'green', filter: ['==', 'k', k], paint: { 'fill-color': color, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 1] } });
   return {
     version: 8,
@@ -58,10 +59,13 @@ function style(regions, c) {
       // Lanes go on top of the busy road they run beside.
       ...regions.map((_, i) => ({ id: `streets${i}`, type: 'line', source: `streets${i}`, minzoom: 11.5, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': wide(11, 0.5, 14, 2, 18, 9) } })),
       ...regions.map((_, i) => ({ id: `network${i}`, type: 'line', source: `network${i}`, layout: { visibility: 'none', 'line-sort-key': ['-', 0, ['get', 'level']], 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': wide(10, 1, 14, 3.4, 18, 12) } })),
-      { id: 'street-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 14, filter: ['all', ['!=', 'n', ''], ['!=', 'r', 1]],
+      { id: 'street-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 14, filter: ['all', ['!=', ['get', 'n'], ''], ['in', ['get', 'r'], ['literal', [0, 2]]]],
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text(c.street_name) },
-      labels('nature', ['==', 'w', 4], 12.5, c.nature, { 'text-padding': 12 }),
-      labels('areas', ['in', 'w', 2, 3], 13.5, c.area, { 'text-padding': 8 }),
+      labels('nature', ['all', ['==', ['get', 'w'], 4], due], 12.5, c.nature, { 'text-padding': 12, 'symbol-sort-key': ['get', 's'] }),
+      // Main streets are what people find their way by, so they are named from further out, and before parks.
+      { id: 'main-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 12, filter: ['all', ['!=', ['get', 'n'], ''], ['>=', ['get', 'r'], ['step', ['zoom'], 4, 13, 3]]],
+        layout: { 'symbol-placement': 'line', 'symbol-spacing': 400, 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'text-padding': 6, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text(c.street_name) },
+      labels('areas', ['in', 'w', 2, 3], 13.5, c.area, { 'text-padding': 8, 'symbol-sort-key': ['coalesce', ['get', 's'], 0] }),
       labels('towns', ['<=', 'w', 1], ['step', ['get', 'z'], 17, 9, 15.5, 10, 14], c.town, { 'symbol-sort-key': ['get', 's'] }), // z: the zoom it is named from, s: the bigger the town, the lower
       // The ride goes over the place names, whose outlines would otherwise break it up.
       { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.other, 'line-width': 2.5, 'line-opacity': 0.75 } },

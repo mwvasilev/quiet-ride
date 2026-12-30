@@ -12,6 +12,7 @@ import gzip
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -372,8 +373,24 @@ if MAP_ONLY:
             continue  # a few are on the map twice
         labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "s": -size, "z": zoom}, zoom))
     print("named from zoom:", {z: sorted(x[1]["n"] for x in labels if x[2] == z) for z in range(8, 13)})
-    dump("labels", labels + [(Point(lon, lat), {"n": n, "w": WEIGHT.get(p, 4 if k in ("Park", "Beach", "Lake") else 5), "k": k})
-                             for n, k, lon, lat, p, _ in places if p not in TOWNS and (p in WEIGHT or k in ("Park", "Beach", "Lake", "Hilltop"))])
+
+    # Neighbourhoods are named early only where nothing else is close by. One that is really a few blocks of shops waits for the rest.
+    named = [(x[0].x, x[0].y) for x in labels if x[2] <= 12]
+    minor = [x for x in places if x[4] in WEIGHT and x[4] not in TOWNS]
+    shopping = re.compile(r"\b(Village|Corners?|Plaza|Centre)$")
+    for n, k, lon, lat, p, _ in sorted(minor, key=lambda x: (WEIGHT[x[4]], bool(shopping.search(x[0])), x[0])):
+        gap = min((math.hypot((x - lon) * 73, (y - lat) * 111) for x, y in named), default=99)  # in km
+        zoom = max(12 if gap >= 1.2 else 13 if gap >= 0.6 else 14, 13 if shopping.search(n) else 12)
+        if zoom == 12:
+            named.append((lon, lat))
+        labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "z": zoom, "s": zoom}, zoom))
+    # Parks, lakes and beaches by their size in hectares, so that a pond or a corner park doesn't take the place of a landmark.
+    for n, k, lon, lat, p, size in places:
+        if p not in WEIGHT and k in ("Park", "Beach", "Lake"):
+            size *= 4 if k == "Beach" else 1  # small on paper, but people know them
+            zoom = 12 if size >= 15 else 13 if size >= 5 else 14 if size >= 1.5 else 15 if size >= 0.4 else 16
+            labels.append((Point(lon, lat), {"n": n, "w": 4, "k": k, "z": zoom, "s": -round(size)}, min(14, zoom)))
+    dump("labels", labels)
     sys.exit()
 
 # ---------------------------------------------------------------- what is worth looking at, on a 10 m grid
