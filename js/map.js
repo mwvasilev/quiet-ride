@@ -99,7 +99,7 @@ function arrow(color) {
 
 const feature = (points, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: points } });
 
-export async function createMap(regions, region, { onPick, onChoose, onRemove, look }) {
+export async function createMap(regions, region, { onPick, canStop, onChoose, onRemove, look }) {
   let colours = LOOKS[look], litKind = null; // litKind: the kind of road picked out along the ride
   const paintPage = () => colours.kinds.forEach((color, k) => document.documentElement.style.setProperty(`--road-${k}`, color));
   paintPage();
@@ -130,8 +130,8 @@ export async function createMap(regions, region, { onPick, onChoose, onRemove, l
     if (other) return onChoose(other.properties.index);
     const at = [event.lngLat.lng, event.lngLat.lat], box = document.createElement('div');
     box.className = 'choices';
-    for (const [which, label] of [['start', 'Start here'], ['end', 'Go here'], ['via', 'Add a stop']]) {
-      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+    for (const [which, label] of [['start', 'Start here'], ['end', 'Go here'], ...(canStop() ? [['via', 'Add a stop']] : [])]) {
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: which === 'via' ? 'via' : '', textContent: label });
       button.onclick = () => { popup.remove(); onPick(which, at); };
       box.append(button);
     }

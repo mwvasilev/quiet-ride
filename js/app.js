@@ -810,6 +810,7 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
       setSpot(which, { at, name: ON_MAP });
       if (form.hidden) run(); // a stop added to the rides on screen
     },
+    canStop: () => !!(spots.start || spots.end || form.hidden) && stops.length < MOST_STOPS, // a stop is on the way between places, so those come first
     onRemove: (i) => {
       const gone = (form.hidden ? rides[chosen].stops : stops)[i].at;
       setStops(stops.filter((s) => s.at !== gone));
