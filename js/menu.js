@@ -24,7 +24,7 @@ export function menu(select) {
   function open() {
     shut?.();
     const list = make('div', { className: 'menu-list', role: 'listbox', ariaLabel: name });
-    const rows = [...select.options].map((option) => {
+    const choices = [...select.options].filter((o) => !o.hidden), rows = choices.map((option) => {
       const row = make('button', { type: 'button', role: 'option', tabIndex: -1, textContent: option.text, ariaSelected: String(option.selected) });
       row.onclick = () => {
         close(true);
@@ -68,7 +68,7 @@ export function menu(select) {
       else return;
       event.preventDefault();
     });
-    rows[Math.max(0, select.selectedIndex)].focus({ preventScroll: true });
+    rows[Math.max(0, choices.indexOf(select.selectedOptions[0]))].focus({ preventScroll: true });
   }
 
   button.addEventListener('click', () => (button.getAttribute('aria-expanded') === 'true' ? shut(true) : open()));

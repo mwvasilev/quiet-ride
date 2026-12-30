@@ -33,7 +33,7 @@ const share = (part, whole) => {
 
 // Choices are remembered on this phone. Places are not, only which rides were shown (see remember()).
 const SAVED = 'quiet-ride-choices', SHOWN = 'quiet-ride-shown', LAST = `quiet-ride-region${place.keys}`;
-const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
+const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, range: false, ranges: {}, ...read() };
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
@@ -103,43 +103,77 @@ const isDirect = () => !!(spots.end || stops.length) && !stretch;
 // With somewhere to go, the ride is no longer than it needs to be until they set a time or a distance.
 function slider() {
   const s = $('slider'), time = choices.unit === 'time', direct = isDirect(), somewhere = !!spots.end || !!stops.length;
-  const [low, high, step] = time ? [15, 360, 15] : [2, 80, 2];
+  const [low, high, step] = LIMITS[choices.unit];
   Object.assign(s, { min: low, max: high, step });
-  s.value = time ? choices.minutes : choices.km;
-  s.hidden = $('amount').hidden = direct;
-  $('pace').hidden = !somewhere;
-  $('pace').value = direct ? 'direct' : choices.unit;
-  $('unit').hidden = somewhere;
-  $('unit').textContent = time ? 'Use km' : 'Use time';
+  const most = $('most'), [from, to] = span();
+  Object.assign(most, { min: low, max: high, step, hidden: !choices.range });
+  s.value = from;
+  most.value = to;
+  $('track').style.setProperty('--low', (from - low) / (high - low));
+  $('track').style.setProperty('--high', (to - low) / (high - low));
+  $('track').hidden = $('amount').hidden = direct;
+  $('pace').classList.toggle('loop', !somewhere);
+  $('pace').options[0].hidden = !somewhere;
+  $('pace').value = direct ? 'direct' : choices.unit + (choices.range ? '-range' : '');
   $('amount').textContent = asked();
-  s.setAttribute('aria-valuetext', asked());
+  s.setAttribute('aria-label', choices.range ? 'At least' : 'How long');
+  s.setAttribute('aria-valuetext', asked([from, from]));
+  most.setAttribute('aria-valuetext', asked([to, to]));
   const back = form.elements.trip.value === 'back';
   $('whole').textContent = !spots.end || direct ? '' : back ? `${asked()} in all, there and back` : `${asked()} one way, ending there`;
   for (const refresh of menus) refresh();
 }
 
-/** The time or distance the slider is set to. */
-const asked = () => (choices.unit === 'time' ? duration(choices.minutes) : `${choices.km} km`);
+const LIMITS = { time: [15, 360, 15], km: [2, 80, 2] }; // least, most and step
+/** The least and the most time or distance asked for. They are the same unless it is a range. */
+function span() {
+  const { unit } = choices, one = choices[unit === 'time' ? 'minutes' : 'km'];
+  return choices.range ? choices.ranges[unit] : [one, one];
+}
+/** That in words. */
+function asked([low, high] = span()) {
+  if (choices.unit !== 'time') return low === high ? `${low} km` : `${low} to ${high} km`;
+  if (low === high) return duration(low);
+  if (high < 60) return `${low} to ${high} min`;
+  return low % 60 || high % 60 ? `${duration(low)} to ${duration(high)}`.replace(/( h \d+) min/g, '$1') : `${low / 60} to ${high / 60} hours`;
+}
 
 $('slider').addEventListener('input', () => {
+  if (choices.range) return drag(0);
   choices[choices.unit === 'time' ? 'minutes' : 'km'] = +$('slider').value;
   slider();
   save();
 });
+$('most').addEventListener('input', () => drag(1));
+/** Move one end of the range. The ends push each other along, and stay a step apart. */
+function drag(end) {
+  const [low, high, step] = LIMITS[choices.unit], pair = [...span()];
+  pair[end] = end ? Math.max(low + step, +$('most').value) : Math.min(high - step, +$('slider').value);
+  pair[1 - end] = end ? Math.min(pair[0], pair[1] - step) : Math.max(pair[1], pair[0] + step);
+  choices.ranges = { ...choices.ranges, [choices.unit]: pair };
+  slider();
+  save();
+}
+
+/** Set a unit, and whether it is a range. Going from one to the other keeps about the same length. */
+function setUnit(unit, range) {
+  const key = unit === 'time' ? 'minutes' : 'km', [low, high, step] = LIMITS[unit], one = choices[key], pair = choices.ranges[unit];
+  const within = pair && one >= pair[0] && one <= pair[1];
+  if (range && !within) {
+    const loose = unit === 'time' ? 30 : 10;
+    choices.ranges = { ...choices.ranges, [unit]: [Math.max(low, one - loose), Math.min(high, one + loose)] };
+  } else if (!range && choices.range && !within && pair) choices[key] = Math.round((pair[0] + pair[1]) / 2 / step) * step;
+  Object.assign(choices, { unit, range });
+}
 
 $('pace').addEventListener('change', () => {
   stretch = $('pace').value !== 'direct';
-  if (stretch) choices.unit = $('pace').value;
+  const [unit, range] = $('pace').value.split('-');
+  if (stretch) setUnit(unit, !!range);
   slider();
   save();
 });
 $('trip').addEventListener('change', slider);
-
-$('unit').addEventListener('click', () => {
-  choices.unit = choices.unit === 'time' ? 'km' : 'time';
-  slider();
-  save();
-});
 
 form.addEventListener('change', ({ target }) => {
   if (target.type === 'checkbox') {
@@ -596,7 +630,7 @@ async function run(others = false) {
     const start = spots.start?.at || here, end = spots.end?.at || null, by = stops;
     const long = !isDirect();
     const answer = others ? await send({ others }) : await find({ start, end, stops: by.map((s) => s.at), names: by.map((s) => (s.name === ON_MAP ? 'your spot on the map' : s.name)), back: !!end && form.elements.trip.value === 'back', bike: choices.bike, known: shownBefore(),
-      minutes: long && choices.unit === 'time' ? choices.minutes : 0, km: long && choices.unit === 'km' ? choices.km : 0,
+      [choices.unit === 'time' ? 'minutes' : 'km']: long ? span() : 0,
       prefs: Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, choices[k]])) });
     if (answer.problem) {
       if (answer.detail) console.error(answer.detail);
@@ -610,7 +644,7 @@ async function run(others = false) {
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
     const words = [
       answer.round && 'Those were all the good rides for this plan. Here are the first ones again.',
-      answer.tooShort && `${asked()} isn’t enough. The most direct way ${end ? form.elements.trip.value === 'back' ? 'there and back' : 'there' : 'by your stops'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
+      answer.tooShort && `${asked([span()[1], span()[1]])} isn’t enough. The most direct way ${end ? form.elements.trip.value === 'back' ? 'there and back' : 'there' : 'by your stops'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
       missed && `Nothing quite that long fits here. The closest is ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}.`,
       answer.tooMuchGravel && 'More than a quarter of this is loose gravel. The ways with less had more busy road, or there were none.',
     ].filter(Boolean).join(' ');

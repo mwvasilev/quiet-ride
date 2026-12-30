@@ -443,3 +443,20 @@ test('when the good rides run out, the first ones come again', () => {
   }
   assert.fail('never came round');
 });
+
+test('a range gives rides of different lengths inside it', () => {
+  for (const [plan, size] of [[{ minutes: [60, 180] }, (r) => r.seconds / 60], [{ km: [20, 50] }, (r) => r.metres / 1000]]) {
+    const next = moreRides(g, { start: PARK, bike: 'electric-trailer', ...plan, prefs: {} }), [low, high] = Object.values(plan)[0];
+    for (let i = 0; i < 2; i++) {
+      const sizes = check(next(), { loop: true }).map(size);
+      assert.equal(sizes.length, 3);
+      assert.ok(sizes.every((s) => s >= low * 0.95 && s <= high * 1.05), `${sizes}`);
+      if (!i) assert.ok(Math.max(...sizes) - Math.min(...sizes) > (high - low) / 3, `all much the same length: ${sizes}`);
+    }
+  }
+});
+
+test('a range that is too short for the way there gives the direct ways', () => {
+  assert.ok(ask({ end: SIDNEY, minutes: [15, 45] }).tooShort);
+  for (const r of check(ask({ end: UVIC, minutes: [60, 120] }))) assert.ok(r.seconds / 60 > 57 && r.seconds / 60 < 126);
+});

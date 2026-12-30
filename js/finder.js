@@ -710,7 +710,7 @@ function whyNot(network, ask, prefs, stop, far) {
  * ask.start, ask.end   [lon, lat]; no end means a loop
  * ask.back             ride back again from the end
  * ask.stops            [[lon, lat], ...] to call at on the way, in whatever order suits
- * ask.minutes or .km   how long the whole ride should be; neither means no longer than it needs to be
+ * ask.minutes or .km   how long the whole ride should be, or [least, most]; neither means no longer than it needs to be
  * ask.prefs            see DEFAULTS
  * ask.bike             a key of BIKES
  *
@@ -734,7 +734,11 @@ export function findRides(network, ask) {
   const gravelly = (path) => total(path, (d) => isLoose(g, d)) / distance(path) > GRAVEL_SHARE;
   const leastBusy = (list) => Math.min(...list.map((c) => total(c.path, (d) => look(g, d) === 5)));
   const length = ask.km ? distance : time;
-  const target = ask.km ? ask.km * 1000 : (ask.minutes || 0) * 60;
+  const wanted = [ask.km || ask.minutes || 0].flat().map((v) => v * (ask.km ? 1000 : 60)), target = wanted[0], most = wanted.at(-1);
+  const range = most > target, near = range ? 0.02 : 0.12; // how far off a ride may be
+  const off = (m) => (range && m >= target && m <= most ? 0 : m / (m > target ? most : target) - 1);
+  // A range is searched at three lengths, so that there are short rides and long ones to choose from.
+  const goals = range ? [1 / 6, 1 / 2, 5 / 6].map((part) => target + part * (most - target)) : [target, target];
 
   const attempt = (choice) => {
     const prices = price(g, choice);
@@ -779,24 +783,25 @@ export function findRides(network, ask) {
         }
       }
     }
-    const tooShort = !!target && shortest > target * 1.05;
+    const tooShort = !!target && shortest > most * 1.05;
     if (target && !tooShort) {
       // Turn minutes into metres. Climbing and stops slow a ride, so correct the guess once from what we find.
-      let goal = ask.km ? target : ((target * bike.speed) / 3.6) * 0.85;
+      let scale = ask.km ? 1 : (bike.speed / 3.6) * 0.85;
       const direct = candidates;
       candidates = [];
-      for (let round = 0; round < 2; round++) {
+      for (let round = 0; round < goals.length; round++) {
+        const goal = goals[round] * scale;
         const seeded = (ask.seed || 1) * 7919 + round;
         const found = tour ? wanderBy(g, prices, choice, { tours, target: goal, seed: seeded, tries: ask.tries || Math.max(12, Math.round(90 / (tour.length + 2))) }) : wander(g, prices, choice, { from, to, stop: ask.back && ask.end ? end : -1, target: goal,
           tries: ask.tries || (from === to || ask.end && ask.back ? 26 : 40), seed: seeded });
         candidates.push(...found);
         const lengths = found.map(length).sort((p, q) => p - q);
         if (!lengths.length) break;
-        goal *= Math.max(0.6, Math.min(1.6, target / lengths[lengths.length >> 1]));
+        scale *= Math.max(0.6, Math.min(1.6, goals[round] / lengths[lengths.length >> 1]));
       }
-      candidates = [...candidates, ...direct.map((c) => c.path)].map((path) => ({ path, off: length(path) / target - 1 }));
+      candidates = [...candidates, ...direct.map((c) => c.path)].map((path) => ({ path, off: off(length(path)) }));
       const least = Math.min(...candidates.map((c) => Math.abs(c.off)));
-      candidates = candidates.filter((c) => Math.abs(c.off) <= Math.max(0.12, least + 0.03));
+      candidates = candidates.filter((c) => Math.abs(c.off) <= Math.max(near, least + 0.03));
     }
     return { prices, candidates, tooShort };
   };
@@ -814,6 +819,7 @@ export function findRides(network, ask) {
   const rides = candidates.map((c) => {
     const ride = describe(g, c.path, bike);
     ride.off = c.off;
+    if (range) ride.part = Math.max(0, Math.min(2, Math.floor((3 * (length(c.path) - target)) / (most - target)))); // the short, middle or long third
     const cost = pathCost(g, prices, c.path);
     // For a set length, compare how nice each metre is; otherwise compare whole rides.
     ride.score = target && !tooShort
@@ -823,6 +829,8 @@ export function findRides(network, ask) {
   });
   rides.sort((p, q) => p.score - q.score);
   const chosen = [];
+  // From a range, a short, a middling and a long ride if they are nearly as nice.
+  if (range && !tooShort) for (const ride of rides) if (ride.score <= rides[0].score * 1.35 && apart(chosen, ride) && chosen.every((c) => overlap(g, c, ride) < 0.65)) chosen.push(ride);
   const limit = target && !tooShort ? [0.5, 0.65, 0.8] : [0.8, 0.9];
   for (const most of limit) {
     for (const ride of rides) {
@@ -843,6 +851,7 @@ export function findRides(network, ask) {
 
 // ------------------------------------------------------------------ rides not seen before
 
+const apart = (list, ride) => list.every((r) => r.part !== ride.part);
 const FRESH = { score: 1.2, busy: 0.03, overlap: 0.5, searches: 4 };
 
 /** A number for each stretch of a ride, to know the ride again another day. The numbers stay the same when the road map is rebuilt. */
@@ -876,11 +885,12 @@ export function moreRides(network, ask) {
   const fill = (got) => {
     const { graph: g, rides: [best] } = found[0], busy = Math.max(FRESH.busy, best.kinds[5] / best.metres);
     const take = (test) => {
-      const good = found.flatMap((f) => f.all || []).filter((r) => r.score <= best.score * FRESH.score && r.kinds[5] / r.metres <= busy && test(r));
+      const good = found.flatMap((f) => f.all || []).filter((r) => r.score <= best.score * FRESH.score && r.kinds[5] / r.metres <= busy);
       for (const r of good.sort((p, q) => p.score - q.score)) {
-        if (got.length < 3 && [...shown, ...got].every((s) => overlap(g, s, r) < FRESH.overlap)) got.push(r);
+        if (got.length < 3 && test(r) && [...shown, ...got].every((s) => overlap(g, s, r) < FRESH.overlap)) got.push(r);
       }
     };
+    take((r) => !old(r) && apart(got, r)); // for a range; otherwise only the first gets by
     take((r) => !old(r));
     for (let i = 0; got.length < 3 && i < FRESH.searches; i++) { search(); take((r) => !old(r)); }
     return () => take(() => true);

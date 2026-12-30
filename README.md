@@ -1,7 +1,7 @@
 # Lemon Squeezy
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
-where to (or nowhere, for a loop), any stops on the way, how long, and how much you mind traffic, hills and dull scenery. It shows up to three
+where to (or nowhere, for a loop), any stops on the way, how long (a time or a distance, or a range of either), and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs, and **Show others** brings three more that are plainly different. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).

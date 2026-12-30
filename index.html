@@ -121,7 +121,7 @@
     <p id="where" class="hint" role="status"></p>
     <fieldset class="long">
       <legend class="sr">How long</legend>
-      <div class="amount"><select id="pace" aria-label="How to get there" hidden><option value="direct">Most direct</option><option value="time">Set a time</option><option value="km">Set a distance</option></select><output id="amount" for="slider">1 hour</output><input id="slider" type="range" aria-label="How long"><button type="button" class="quiet" id="unit"></button></div>
+      <div class="amount"><select id="pace" aria-label="How long"><option value="direct">Most direct</option><option value="time">Time</option><option value="time-range">Time range</option><option value="km">Distance</option><option value="km-range">Distance range</option></select><output id="amount" for="slider">1 hour</output><div id="track"><input id="slider" type="range" aria-label="How long"><input id="most" type="range" aria-label="At most" hidden></div></div>
       <p id="whole" class="hint"></p>
     </fieldset>
 
