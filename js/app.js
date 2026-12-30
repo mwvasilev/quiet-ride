@@ -6,6 +6,7 @@ import { rideScreen, underWay } from './ride.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
 import { storm, hushStorm } from './storm.js';
+import { isLink, readLink } from './link.js';
 import { place, elsewhere } from './place.js';
 
 const $ = (id) => document.getElementById(id);
@@ -617,6 +618,7 @@ async function run(others = false) {
   const button = $('find'), rest = [$('go'), $('show-list')];
   for (const b of [button, ...rest]) b.disabled = true;
   if (form.hidden) message('Finding rides…');
+  stopSharing();
   if ($('more')) $('more').disabled = true;
   button.textContent = 'Finding rides…';
   try {
@@ -638,7 +640,7 @@ async function run(others = false) {
     }
     const { rides } = answer;
     for (const r of rides) {
-      Object.assign(r, { fromStart: answer.fromStart, fromEnd: answer.fromEnd,
+      Object.assign(r, { bike: choices.bike, fromStart: answer.fromStart, fromEnd: answer.fromEnd,
         stops: r.stops.map((s, k) => ({ ...s, at: by[s.i].at, number: k + 1, gap: answer.stopGaps[s.i] })) });
     }
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
@@ -678,12 +680,148 @@ function turnTo(i) {
   pick(0, true);
 }
 
+// ------------------------------------------------------------------ sharing a ride
+
+// A ride often starts at home, so where it starts is left out of the link unless they add it. An end is too, when it is a street
+// address or a spot on the map and not a place with a name. js/link.js says how.
+let shared = null; // the ride a friend sent, while it is on the screen
+let making = 0, outgoing = null; // outgoing: what the Share link button sends, ready before the tap because a phone only shares from one
+const isPrivate = (spot) => !spot?.kind || spot.kind === 'Address';
+const SECRET = 'quiet-ride-hide';
+function secret() { // two numbers that never leave the phone, so that nobody can work back from the cut ends of a ride
+  try {
+    const kept = JSON.parse(localStorage.getItem(SECRET));
+    if (kept?.length === 2) return kept;
+  } catch { /* private browsing */ }
+  const made = [...crypto.getRandomValues(new Uint32Array(2))].map((n) => n / 2 ** 32);
+  try { localStorage.setItem(SECRET, JSON.stringify(made)); } catch { /* private browsing */ }
+  return made;
+}
+const words = (r) => `${r.title}, ${distance(r.metres)}`;
+
+function openSharing() {
+  showOnly(null);
+  $('results').hidden = $('change').hidden = true;
+  $('sharing').hidden = false;
+  $('sheet').scrollTop = 0;
+  const { loop } = rides[chosen];
+  $('no-start-what').textContent = loop ? 'Leave out where it starts and ends' : 'Leave out where it starts';
+  $('no-start').checked = isPrivate(spots.start);
+  $('no-end-row').hidden = loop;
+  $('no-end').checked = !loop && isPrivate(spots.end);
+  $('sharing-title').focus({ preventScroll: true });
+  makeLink();
+}
+
+/** Make the link, and show on the map what it holds. */
+async function makeLink() {
+  const mine = ++making, r = rides[chosen], start = $('no-start').checked, hidden = { start, end: r.loop ? start : $('no-end').checked };
+  outgoing = null;
+  $('send').disabled = true;
+  $('send').textContent = 'Share link';
+  $('sharing-what').textContent = 'Making the link…';
+  const answer = await send({ share: { key: r.key, hidden, secret: secret(), region: region.id, bike: r.bike } });
+  if (mine !== making) return; // changed or closed since
+  if (answer.problem) {
+    if (answer.detail) console.error(answer.detail);
+    $('sharing-what').textContent = answer.problem === 'too-short' ? 'This ride is too short to leave that out. Take the tick off to share all of it.' : 'This ride couldn’t be made into a link. Try another one.';
+    map.draw([r], 0, true);
+    return;
+  }
+  const { ride: sent, link } = answer;
+  outgoing = { title: 'Lemon Squeezy', text: `Bike ride: ${words(sent)}`, url: new URL(place.page, document.baseURI).href + link };
+  $('sharing-what').textContent = `${words(sent)}. ${hidden.start || hidden.end ? 'The map shows the part your friends will get, cut off a few blocks away.' : 'Your friends will get all of it, with the exact start and end.'}`;
+  $('send').disabled = false;
+  map.draw([sent], 0, true);
+  map.stops(sent.stops);
+}
+
+function stopSharing() {
+  making++;
+  outgoing = null;
+  $('sharing').hidden = true;
+}
+
+const tell = (text) => { if (shared) message(`${sets[at].words} ${text}`); else $('sharing-what').textContent = text; };
+/** Hand a link to the phone's share menu, or copy it where there is none. */
+async function sendLink(what, after = () => {}) {
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+    try {
+      await navigator.share(what);
+      return after();
+    } catch (error) {
+      if (error.name === 'AbortError') return; // they closed the menu
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(what.url);
+    tell('Link copied.');
+  } catch {
+    tell(`Copy this link: ${what.url}`);
+  }
+}
+
+$('share').addEventListener('click', () => (shared ? sendLink({ title: 'Lemon Squeezy', text: `Bike ride: ${words(shared)}`, url: location.href }) : openSharing()));
+for (const id of ['no-start', 'no-end']) $(id).addEventListener('change', makeLink);
+$('sharing-stop').addEventListener('click', closeSharing);
+$('send').addEventListener('click', () => sendLink(outgoing, closeSharing));
+function closeSharing() {
+  stopSharing();
+  $('results').hidden = $('change').hidden = false;
+  pick(chosen, true);
+  $('share').focus({ preventScroll: true });
+}
+
+/** Show the ride in a link that a friend sent. */
+async function openShared(link) {
+  form.hidden = true;
+  $('results').hidden = $('change').hidden = false;
+  $('locate').hidden = true;
+  message('Opening the ride…');
+  const rest = [$('go'), $('show-list'), $('share')];
+  for (const b of rest) b.disabled = true;
+  try {
+    const answer = await send({ open: link });
+    if (answer.problem) {
+      if (answer.detail) console.error(answer.detail);
+      return back('The road map has changed too much since this ride was shared, so it can’t be opened.');
+    }
+    shared = answer.ride;
+    const { hidden, changed, bike, loop } = shared, gone = [hidden.start && 'start', hidden.end && 'end'].filter(Boolean).join(' and ');
+    $('change').querySelector('span').textContent = 'Plan a ride';
+    map.pin('start', shared.points[0]);
+    if (!loop || gone) map.pin('end', shared.points.at(-1));
+    sets = [{ rides: [shared], more: false, words: [
+      `Shared with you${gone ? `, without the exact ${gone}` : ''}.`,
+      `Timed for ${/^E/.test(BIKES[bike]?.name) ? 'an' : 'a'} ${(BIKES[bike] || BIKES.regular).name.toLowerCase()}.`,
+      changed && 'The road map has changed since, so it may differ a little.'].filter(Boolean).join(' ') }];
+    turnTo(0);
+  } catch (error) {
+    console.error(error);
+    back('The road map didn’t load. Check your connection and reload the page.');
+  } finally {
+    for (const b of rest) b.disabled = false;
+  }
+}
+
+/** From a friend's ride to planning one's own. */
+function leaveShared() {
+  shared = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  $('change').querySelector('span').textContent = 'Change';
+  for (const which of ['start', 'end']) map.pin(which, null);
+  whereAmI();
+}
+window.addEventListener('hashchange', () => { if (isLink(location.hash)) location.reload(); }); // another link, opened in the same tab
+
 function message(words) {
   $('message').hidden = !words;
   $('message').textContent = words;
 }
 
 function back(problem = '') {
+  if (shared || isLink(location.hash)) leaveShared();
+  stopSharing();
   form.hidden = false;
   $('results').hidden = $('change').hidden = true;
   $('locate').hidden = false;
@@ -806,7 +944,7 @@ $('cards').addEventListener('keydown', (event) => {
 });
 
 function detail(r) {
-  const counted = r.road ? Math.round((100 * r.counted) / r.road) : 100, bike = BIKES[choices.bike];
+  const counted = r.road ? Math.round((100 * r.counted) / r.road) : 100, bike = BIKES[r.bike] || BIKES.regular;
   const crossings = r.notes.filter((n) => n.kind === 'crossing').length;
   $('detail').replaceChildren(...[
     ...headsUp(r).map((text) => el('p', { className: 'heed', textContent: text })),
@@ -836,7 +974,7 @@ function headsUp(r) {
     r.fromEnd > 150 && `Ends about ${distance(r.fromEnd)} from the pin, at the closest path you can ride`,
     ...r.stops.filter((s) => s.gap > 150).map((s) => `Gets within ${distance(s.gap)} of ${s.name}, at the closest path you can ride`),
     r.rough && 'Part of this is rough trail, so check that bikes are allowed',
-    gates && `${gates} narrow ${gates > 1 ? 'gates' : 'gate'}${choices.bike.includes('trailer') ? ', maybe tight with a trailer' : ''}`,
+    gates && `${gates} narrow ${gates > 1 ? 'gates' : 'gate'}${r.bike.includes('trailer') ? ', maybe tight with a trailer' : ''}`,
     worst?.grade >= STEEP && `Steepest climb is ${Math.round(worst.grade)}%${worst.street ? `, on ${worst.street}` : ''}`,
   ].filter(Boolean);
 }
@@ -903,10 +1041,13 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
 
 (async () => {
   // Someone new is asked where to ride, unless a link brought them to one area's page.
-  const asked = AREA || choices.met || underWay() ? null : front($('welcome')).then(() => { choices.met = true; save(); });
+  const link = readLink(location.hash);
+  const asked = AREA || choices.met || underWay() || isLink(location.hash) ? null : front($('welcome')).then(() => { choices.met = true; save(); });
   regions = await json(place.regions);
   // On the front page the last region used is the best guess until the phone says where it is.
-  region = regions.find((r) => r.id === (AREA || lastRegion())) || regions[0];
+  const sent = link && regions.find((r) => r.id === link.region);
+  region = sent || regions.find((r) => r.id === (AREA || lastRegion())) || regions[0];
+  const broken = isLink(location.hash) && !sent;
   if (AREA) try { localStorage.setItem(LAST, AREA); } catch { /* private browsing */ }
   map = await createMap(regions, region, {
     onPick: (which, at) => {
@@ -914,12 +1055,13 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
       setSpot(which, { at, name: ON_MAP });
       if (form.hidden) run(); // a stop added to the rides on screen
     },
-    canStop: () => !!(spots.start || spots.end || form.hidden) && stops.length < MOST_STOPS, // a stop is on the way between places, so those come first
+    canStop: () => !shared && !!(spots.start || spots.end || form.hidden) && stops.length < MOST_STOPS, // a stop is on the way between places, so those come first
     onRemove: (i) => {
       const gone = (form.hidden ? rides[chosen].stops : stops)[i].at;
       setStops(stops.filter((s) => s.at !== gone));
       if (form.hidden) run();
     },
+    canRemove: () => !shared && $('sharing').hidden,
     onChoose: (i) => pick(i),
     look: look(),
   });
@@ -941,9 +1083,17 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
   load();
   map.onMoved(paintView);
   if (choices.colours) colourRoads(true);
+  if (sent) return openShared(link); // where they are can wait until they ride it or plan one
+  if (broken) history.replaceState(null, '', location.pathname + location.search);
+  await whereAmI();
+  if (broken) say('That link is cut short or broken, so the ride in it can’t be opened. Ask for it again.', true);
+})().catch((error) => { console.error(error); $('hello').className = 'done'; say('The map didn’t load. Check your connection and reload the page.'); });
+
+/** Start from where the phone is, if it says. */
+async function whereAmI() {
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
   if (here && inside(here) && !spots.start && $('ride').hidden) map.go(here, 13);
   else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
   if (problem.startsWith(OUTSIDE) && !picked) say(problem);
-})().catch((error) => { console.error(error); $('hello').className = 'done'; say('The map didn’t load. Check your connection and reload the page.'); });
+}
