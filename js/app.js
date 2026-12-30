@@ -278,7 +278,9 @@ function locate() {
       if (!home) return done(`${OUTSIDE} the areas covered so far: ${covered()}. Type a start or tap the map.`);
       here = at;
       map.pin('me', at);
-      if (home !== region && !picked && !spots.start && !spots.end) useRegion(home);
+      // A region with no button on the first screen can't be picked there, so being in one still counts.
+      const offered = document.querySelector(`.areas [data-region=${home.id}]`);
+      if (home !== region && !(picked && offered) && !spots.start && !spots.end) useRegion(home);
       if (inside(at)) $('start').placeholder = 'Where I am';
       done('');
     }, () => done('Your location is off. Allow it in the browser, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });

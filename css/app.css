@@ -105,10 +105,8 @@ body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hid
 /* The first screen asks only where to ride. On a phone its cover is shorter, so that everything fits. */
 @media(max-width:859px){#welcome .cover{gap:8px;padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:14px}#welcome .logo{width:min(48vw,220px)}#welcome .bike{width:min(38vw,180px)}#welcome .words{padding-top:16px}#welcome .areas{gap:8px;margin-top:12px}#welcome .fine{margin-top:12px}}
 .areas{display:grid;gap:10px;margin-top:16px}
-.areas button{display:block;width:100%;min-height:60px;padding:9px 16px;border:1px solid var(--line);border-radius:12px;background:var(--fill);text-align:left;line-height:1.25}
+.areas button{display:block;width:100%;min-height:60px;padding:9px 16px;border:1px solid var(--line);border-radius:12px;background:var(--fill);text-align:left;font-size:19px;font-weight:700}
 .areas button:hover,.areas button[aria-current]{border-color:var(--ink)}
-.areas b{display:block;font-size:19px}
-.areas span{color:var(--soft);font-size:15px}
 .front .start{position:sticky;bottom:0;padding:10px 20px calc(14px + env(safe-area-inset-bottom));background:var(--paper)}
 .front .main{max-width:520px;margin:0 auto}
 #colours{position:absolute;right:12px;top:calc(32px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -301,7 +299,7 @@ fieldset{border:0;margin:4px 0;padding:0}
 
 /* Metal mode is square, with old lettering where it's big enough to read. */
 [data-look=metal]{
- & :is(.main,#show-list,#amount,#cards b,#change,#directions h2,.front h1,.front h2,.areas b){font-family:"New Rocker",Figtree,sans-serif;font-weight:400;letter-spacing:.02em}
+ & :is(.main,#show-list,#amount,#cards b,#change,#directions h2,.front h1,.front h2,.areas button){font-family:"New Rocker",Figtree,sans-serif;font-weight:400;letter-spacing:.02em}
  & .main{font-size:25px}
  & .front h1{font-size:30px;letter-spacing:0}
  & .front h2{font-size:24px}

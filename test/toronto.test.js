@@ -86,10 +86,11 @@ test('the Toronto page is up to date with the front page', () => {
   for (const key of ['graph', 'places', 'businesses', 'addresses']) assert.ok(fs.existsSync(file(region[key])), region[key]);
 });
 
-test('the first screen offers every region of every page', () => {
+test('the first screen offers regions that exist, on the page that has them', () => {
   const offered = [...fs.readFileSync(file('index.html'), 'utf8').matchAll(/data-page="(\w+)" data-region="(\w+)"/g)].map(([, page, id]) => `${page} ${id}`);
   const all = Object.entries(PLACES).flatMap(([page, { regions }]) => JSON.parse(fs.readFileSync(file(regions))).map(({ id }) => `${page} ${id}`));
-  assert.deepEqual(offered.sort(), all.sort());
+  assert.ok(offered.length);
+  for (const button of offered) assert.ok(all.includes(button), button);
 });
 
 test('the page checks every code file for a newer one before it starts', () => {
