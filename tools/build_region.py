@@ -356,7 +356,9 @@ if MAP_ONLY:
 
     # What a town is called officially says little about how much of a town it is: Central Saanich has more people than Sidney, but they are
     # spread over farmland. So go by the shops within a kilometre, each counted once, for a city before a town before a village.
-    towns = [x for x in places if x[4] in TOWNS]
+    # OpenStreetMap has Gatineau at its city hall, a bridge away from Ottawa's, where one name hides the other. "names_at" moves such a name.
+    moved = CONF.get("names_at", {})
+    towns = [(n, k, *(moved.get(n) or (lon, lat)), p, size) for n, k, lon, lat, p, size in places if p in TOWNS]
     order = [("city", "town", "village").index(x[4]) for x in towns]
     spots = shapely.STRtree([to_utm(Point(x[2], x[3])) for x in towns])
     shops = collections.Counter()

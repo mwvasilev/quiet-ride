@@ -1,22 +1,25 @@
 // Search for somewhere to ride to. The lists are downloaded once and searched on the phone,
 // so nothing typed here is sent anywhere.
-import { index, find, suggest, unpack } from './addr.js';
+import { index, find, suggest, unpack, title } from './addr.js';
 
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '');
 // Short and long forms count as the same word.
 const SAME = { street: 'st', saint: 'st', avenue: 'ave', road: 'rd', drive: 'dr', mount: 'mt', mountain: 'mt', centre: 'center', ctr: 'center',
   and: '', the: '', of: '', at: '', theatre: 'theater', uvic: 'university victoria', rec: 'recreation',
   ubc: 'university british columbia', sfu: 'simon fraser university', kits: 'kitsilano', childrens: 'children', vgh: 'vancouver general hospital',
-  uoft: 'university toronto', tmu: 'toronto metropolitan university', yyz: 'pearson airport', ago: 'art gallery ontario' };
+  uoft: 'university toronto', tmu: 'toronto metropolitan university', yyz: 'pearson airport', ago: 'art gallery ontario',
+  parc: 'park', musee: 'museum', hopital: 'hospital', bibliotheque: 'library', plage: 'beach', marche: 'market', chemin: 'ch', boulevard: 'blvd', boul: 'blvd',
+  yow: 'ottawa airport', uottawa: 'university ottawa', byward: 'by ward' };
 const split = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map((w) => SAME[w] ?? w).join(' ').split(' ').filter(Boolean);
 const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc',
   'duncan', 'cowichan', 'crofton', 'chemainus', 'ladysmith', 'nanaimo', 'lantzville',
   'vancouver', 'burnaby', 'richmond', 'surrey', 'delta', 'langley', 'coquitlam', 'westminster',
   'abbotsford', 'chilliwack', 'mission', 'agassiz',
   'toronto', 'etobicoke', 'scarborough', 'york', 'mississauga', 'brampton', 'caledon', 'vaughan', 'markham', 'newmarket', 'aurora', 'pickering', 'ajax', 'whitby',
-  'oshawa', 'oakville', 'burlington', 'milton', 'hamilton', 'dundas', 'ancaster', 'on', 'ontario']);
+  'oshawa', 'oakville', 'burlington', 'milton', 'hamilton', 'dundas', 'ancaster', 'on', 'ontario',
+  'ottawa', 'gatineau', 'hull', 'aylmer', 'kanata', 'nepean', 'orleans', 'gloucester', 'stittsville', 'manotick', 'rockland', 'arnprior', 'almonte', 'qc']);
 // Kinds that cover enough ground for two lists to put them hundreds of metres apart.
-const SPREAD = new Set(['Park', 'Beach', 'Lake', 'Hospital', 'Clinic', 'School', 'University', 'College', 'Attraction', 'Recreation', 'Golf course', 'Airport', 'Farm', 'Trail']);
+const SPREAD = new Set(['Neighbourhood', 'Park', 'Beach', 'Lake', 'Hospital', 'Clinic', 'School', 'University', 'College', 'Attraction', 'Recreation', 'Golf course', 'Airport', 'Farm', 'Trail']);
 const ORDER = ['Town', 'Neighbourhood', 'Park', 'Hospital', 'Beach', 'Lake', 'University', 'Museum', 'Library'];
 
 /** Typing mistakes between what was typed and the start of a word; the rest of the word may still be untyped. */
@@ -77,7 +80,7 @@ export function placeSearch(places, addresses) {
   }
   for (const [street, city, homes] of addresses || []) {
     const [, y, x] = homes.at(homes.length >> 1);
-    const name = street.toLowerCase().replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase());
+    const name = title(street) === street ? street : street.toLowerCase().replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase());
     const side = { E: 'east', W: 'west', N: 'north', S: 'south' }[name.split(' ').find((w) => w.length === 1)]; // "W 10th Ave" is also "West 10th", and "Queen St W" is "Queen Street West"
     list.push(entry([name, 'Street', x / 1e5 - 123.7, 48.3 + y / 1e5, 0, city, side]));
   }
@@ -88,7 +91,7 @@ export function placeSearch(places, addresses) {
   // The best few places, each with a score: lower is better, and scores from two regions can be compared.
   const named = (query, near, loose = false) => {
     const typed = split(query);
-    if (typed.length > 1 && ['bc', 'on', 'ontario'].includes(typed.at(-1))) typed.pop(); // everything here is in the one province
+    if (typed.length > 1 && ['bc', 'on', 'ontario', 'qc'].includes(typed.at(-1))) typed.pop(); // nobody rides that far
     if (!typed.length) return [];
     const text = typed.join(' ');
     const fits = typed.map((t) => { const row = []; for (const [w, i] of words) row[i] = misfit(t, w); return row; });
@@ -102,7 +105,7 @@ export function placeSearch(places, addresses) {
         if (best < Infinity) { sum += best; used.add(at); hit++; return; }
         // "hospital" and "cafe" can describe a place without being in its name.
         const kind = Math.min(Infinity, ...p.type.map((w) => fits[k][w]));
-        if (kind < 1) { sum += 0.8 + kind; hit += typed.length === 1; } else { missed++; sum += !CITY.has(t) ? 3 : ['bc', 'on', 'ontario'].includes(t) || !cities.size || cities.has(t) ? 1 : 4; } // "library vancouver" isn't one in Victoria
+        if (kind < 1) { sum += 0.8 + kind; hit += typed.length === 1; } else { missed++; sum += !CITY.has(t) ? 3 : ['bc', 'on', 'ontario', 'qc'].includes(t) || !cities.size || cities.has(t) ? 1 : 4; } // "library vancouver" isn't one in Victoria
       });
       // One word may be wrong, as long as at least two others are right.
       if (missed > 1 || (missed && !loose && hit < (typed.some((t) => CITY.has(t)) ? 1 : 2))) return Infinity;

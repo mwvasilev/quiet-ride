@@ -10,12 +10,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import rasterio
+from pyproj import Transformer
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window
 from scipy.ndimage import distance_transform_edt
-from shapely.geometry import box, shape
+from shapely.geometry import Polygon, box, shape
 
 BASE = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/"
 CELL = 4
@@ -26,7 +27,8 @@ transform = from_origin(west, north, CELL, CELL)
 width, height = int((east - west) / CELL), int((north - south) / CELL)
 
 index = json.load(urllib.request.urlopen(BASE + "mosaic_tile_index.geojson"))
-area = box(*transform_bounds("EPSG:4326", 3979, *region["bbox"]))
+to_index = Transformer.from_crs(4326, 3979, always_xy=True).transform
+area = Polygon([to_index(*p) for p in region["area"]]).buffer(1000) if "area" in region else box(*transform_bounds("EPSG:4326", 3979, *region["bbox"]))
 tiles = {f["properties"]["id"]: shape(f["geometry"]) for f in index["features"] if shape(f["geometry"]).intersects(area)}
 print("tiles", list(tiles))
 
@@ -42,6 +44,8 @@ def heights(top, left):
     part = np.full((y1 - y0, x1 - x0), np.nan, "float32")
     place = transform * rasterio.Affine.translation(x0, y0)
     spot = box(*transform_bounds(region["utm"], 3979, *rasterio.transform.array_bounds(y1 - y0, x1 - x0, place)))
+    if not spot.intersects(area):  # in the box, but not in the region
+        return top, left, np.full((min(BLOCK, height - top), min(BLOCK, width - left)), np.nan, "float32"), 0
     for tile, square in tiles.items():
         if not square.intersects(spot):
             continue

@@ -5,12 +5,12 @@ where to (or nowhere, for a loop), any stops on the way, how long, and how much 
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
-Toronto, the rest of the GTA and Hamilton have a page and a map of their own: [mwvasilev.github.io/quiet-ride/toronto](https://mwvasilev.github.io/quiet-ride/toronto/).
+Two other areas have a page and a map of their own: [Toronto, the rest of the GTA and Hamilton](https://lemonsqueezy.app/toronto/), and [Ottawa and Gatineau](https://lemonsqueezy.app/ottawa/) with the towns and rail trails around them.
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
 A new rider is asked where they want to ride, and the app remembers it. "How it works", at the foot of the panel or in the road types on a phone,
-explains the app and why it was built, and has "Ride somewhere else" to change the area. Each area has a direct link, which skips the question: `/vancouver`, `/vancouver-island` and `/toronto`.
+explains the app and why it was built, and has "Ride somewhere else" to change the area. Each area has a direct link, which skips the question: `/vancouver`, `/vancouver-island`, `/toronto` and `/ottawa`.
 The Gulf Islands have no button there: being on one, or searching for a place on one, opens them.
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
@@ -39,7 +39,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/storm.js` | Thunder and lightning for a switch to metal mode |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/place.js` | Which regions and which map each page has |
-| `vancouver/`, `vancouver-island/`, `toronto/` | A page for each area, for direct links, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
+| `vancouver/`, `vancouver-island/`, `toronto/`, `ottawa/` | A page for each area, for direct links, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
 | `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
 GitHub Pages lets browsers keep files for ten minutes. So that an update never mixes old and new ones, the page asks whether its files have changed
@@ -77,6 +77,17 @@ Traffic is counted inside the City of Toronto only: 10,777 counts since 2010. Ev
 99 in 100 main roads are busy, and so are more than half of the collectors whatever their speed limit, so a collector nobody has counted is taken for a busy road
 on this map. About 7 in 10 residential streets carry under 1,500 vehicles a day, and 1 in 20 over 4,000.
 
+### Ottawa
+The page at `ottawa/` works like Toronto's, with `data/ottawa.*`. It is one region on both sides of the river, so a ride can cross any bridge open to bikes. It is drawn to take in
+the regional trails: west to Smiths Falls, Renfrew and Pembroke (Ottawa Valley and Algonquin trails), up the Quebec side to Waltham (Cycloparc PPJ), north to Wakefield and Maniwaki
+(Voie Verte Chelsea, Véloroute des Draveurs), and east to Hawkesbury and the Quebec border (Prescott and Russell trail). Its first download is about 7 MB, and the search adds about 3 MB more.
+
+All traffic there is estimated from the kind of road for now. The parkways in Gatineau Park are taken for busy roads all the time, though they are closed to cars on some mornings and all winter.
+The Véloroute des Draveurs has 6 km north of Kazabazua that OpenStreetMap records as in very bad shape, so rides leave it there unless rough trails are on.
+Winter closures of paths are not known to the app.
+
+Streets in Quebec, and French ones in Ontario, are written as in French ("Rue Laurier"), and are found with or without the "rue". Hull, Aylmer and Buckingham are understood as Gatineau.
+
 ## How it decides
 Each stretch of road is one of four kinds:
 
@@ -95,7 +106,7 @@ Calm streets on a signed bike route cost a little less than the ones beside them
 
 A highway (a trunk road, or any busy road signed 80 km/h or more) costs two and a half times what a busy street does, so a ride from Victoria to Duncan
 takes the Sooke Hills and Cowichan Valley trails and not the Malahat. It is still offered when the other ways are much longer, unless busy roads are off.
-Only the files for Southern Vancouver Island and Toronto have this so far; the others get it when they are next rebuilt.
+Only the files for Southern Vancouver Island, Toronto and Ottawa have this so far; the others get it when they are next rebuilt.
 
 "Colour roads" shows every road on the map by these kinds. It is drawn from the file the route finder already has, so it downloads nothing more.
 Driveways, parking lots, rough trails and places to walk the bike are left out, and a lane in one direction only counts as a lane.
@@ -148,7 +159,7 @@ and list it in `data/regions.json`. The map underneath is built once for all reg
     tools/build_tiles.sh work        # needs tippecanoe 2.79
 
 Toronto's own map is `toronto-map`, packed with `tools/build_tiles.sh work data/toronto.map.pmtiles`. Its traffic counts come from `tools/toronto_counts.py`,
-and Lake Ontario, which no extract holds whole, from `tools/fetch_lakes.py`.
+and Lake Ontario, which no extract holds whole, from `tools/fetch_lakes.py`. Ottawa's map is `ottawa-map`, made the same way.
 
 `--calibrate` compares the traffic guess with the counts. Counts and an address list are optional.
 
@@ -160,7 +171,7 @@ and Lake Ontario, which no extract holds whole, from `tools/fetch_lakes.py`.
 | Heights | Natural Resources Canada, High Resolution Digital Elevation Model Mosaic. Contains information licensed under the Open Government Licence – Canada |
 | Traffic counts | City of Victoria open data, and the District of Saanich 2023 weekday volume map, both by way of isitsoup. **The Saanich map is a PDF with no open licence stated, and Saanich has not been asked.** Victoria does not state its units; vehicles a day is a reading |
 | Traffic counts, Toronto | City of Toronto, [Traffic Volumes - Midblock Vehicle Speed, Volume and Classification Counts](https://open.toronto.ca/dataset/traffic-volumes-midblock-vehicle-speed-volume-and-classification-counts/), December 2026. Contains information licensed under the Open Government Licence – Toronto |
-| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver and Toronto lists are the register alone |
+| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver, Toronto and Ottawa lists are the register alone |
 
 No Capital Regional District bike map data is used, because its terms don't allow it.
 

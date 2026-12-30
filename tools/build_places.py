@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 from region import inside
 
@@ -157,14 +158,24 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
 # Towns that are also first names.
 PLACE_WORDS = {"victoria", "sidney", "duncan", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour",
                "vaughan", "markham", "milton", "clarkson", "weston", "malton", "burlington", "ajax", "whitby", "newmarket", "georgina", "king", "york",
+               "russell", "chelsea", "carleton", "gloucester", "ottawa", "wakefield", "lanark", "kent",
                "hamilton", "dundas", "oakville", "brampton", "caledon", "scarborough", "toronto", "ontario"}
+
+
+# First names common in Quebec that the American census lacks, and words for one-person practices there.
+GIVEN |= set("""josee genevieve mathieu maxime francois francoise benoit stephane sebastien frederic frederique veronique melanie valerie chantal
+    genevieve guillaume jerome sylvain sylvie manon nathalie isabelle dominique pascale pascal luc lucie mylene marilyne maude annie karine eric
+    alexandre helene gaetan gilles yves yvon normand rejean serge olivier etienne philippe jacinthe josiane julien celine carole lise line
+    nadine noemie emilie amelie audrey marie jean pierre jacques michel andre claude guy denis alain daniel martin louis""".split())
+TRADE |= set("clinique clinic centre dentaire sante pharmacie ecole garderie hopital medicale physiotherapie saint sainte st ste".split())
 
 
 def someone(name):
     """Whether a listing goes by a person's own name, which often means it is their home."""
-    if re.search(r"\bdr\b|\b(ph\.?d|m\.?d|n\.?d|m\.?sc|r\.? ?psych|r\.?m\.?t|r\.?c\.?c|r\.?ac|psychologist|acupuncturist|pathologist)\b", name, re.I):
+    if re.search(r"\bdr\b|\b(ph\.?d|m\.?d|n\.?d|m\.?sc|r\.? ?psych|r\.?m\.?t|r\.?c\.?c|r\.?ac|psychologist|acupuncturist|pathologist|psychologue|massoth[eé]rapeute|ost[eé]opathe|acupunct(eur|rice)|sexologue)\b", name, re.I):
         return True
-    words = re.findall(r"[a-z]+", name.lower().replace("'", "").replace("’", ""))
+    flat = unicodedata.normalize("NFD", name.lower())
+    words = re.findall(r"[a-z]+", re.sub("[\u0300-\u036f'’]", "", flat))
     given = [w in GIVEN and w not in PLACE_WORDS for w in words]
     if any(first and second not in TRADE for first, second in zip(given, words[1:])):
         return True
@@ -177,7 +188,9 @@ CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|Mill Bay|Cobble H
          "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz|" \
          "Toronto|(North |East )?York|Scarborough|Etobicoke|Mississauga|Brampton|Caledon|Bolton|Vaughan|Woodbridge|Maple|Thornhill|Concord|" \
          "Richmond Hill|Markham|Unionville|Stouffville|Aurora|Newmarket|King City|Georgina|Keswick|Pickering|Ajax|Whitby|Oshawa|Bowmanville|" \
-         "Uxbridge|Port Perry|Oakville|Burlington|Milton|Georgetown|Acton|Hamilton|Dundas|Ancaster|Stoney Creek|Waterdown"
+         "Uxbridge|Port Perry|Oakville|Burlington|Milton|Georgetown|Acton|Hamilton|Dundas|Ancaster|Stoney Creek|Waterdown|" \
+         "Ottawa|Kanata|Nepean|Orl[eé]ans|Gloucester|Vanier|Stittsville|Manotick|Rockland|Embrun|Arnprior|Almonte|Carleton Place|Smiths Falls|Kemptville|" \
+         "Renfrew|Pembroke|Hawkesbury|Gatineau|Hull|Aylmer|Buckingham|Chelsea|Cantley|Wakefield|Maniwaki"
 
 
 def in_the_right_place(rows, pbf, region):
@@ -235,13 +248,14 @@ def from_overture(release, conf):
         tree, sort = (p["taxonomy"] or {}).get("hierarchy") or [""], p["basic_category"] or ""
         kind = next((KINDS[k] for k in (sort, *reversed(tree)) if k in KINDS), KEEP.get(tree[0]))
         name = re.sub(r"\s+", " ", p["names"]["primary"] or "").strip()
-        name = re.sub(r",? (BC|B\.C\.?|British Columbia|ON|Ont\.?|Ontario)(,? Canada)?\.?$", "", name)
+        name = re.sub(r",? (BC|B\.C\.?|British Columbia|ON|Ont\.?|Ontario|QC|Qu[eé]bec)(,? Canada)?\.?$", "", name)
         name = re.sub(rf", ({CITIES})$", "", name)
         if not kind or DROP & {sort, *tree} or len(name) > 60 \
                 or p["operating_status"] in ("permanently_closed", "temporarily_closed"):
             continue
         # The data is less sure of some real places. A website and a street number make up for that.
-        line = ((p["addresses"] or [{}])[0].get("freeform") or "").split(",")[0]
+        line = (p["addresses"] or [{}])[0].get("freeform") or ""
+        line = re.sub(r"^\s*(\d[\w-]*)\s*,\s*", r"\1 ", line).split(",")[0]  # "1100, rue Laurier" is how it is written in French
         sure = p["confidence"] or 0
         if sure < 0.5 or (sure < 0.7 and not (p["websites"] and re.search(r"\d", line))):
             continue
@@ -259,7 +273,7 @@ def from_overture(release, conf):
             continue
         street = re.sub(r"^\s*(?:(?:unit|suite|ste|#)\s*)?[\w-]*\d[\w-]*\s+", "", line, flags=re.I).split("#")[0]
         street = re.sub(r"(^|\s+)(unit|suite|ste)\b.*", "", street, flags=re.I).strip()
-        rows.append([name, kind, round(at.x, 5), round(at.y, 5), 0, street if len(street) < 30 else "", ""])
+        rows.append([name, kind, round(at.x, 5), round(at.y, 5), 0, street if len(street) < 30 and re.search(r"[^\W\d_]{2}|^\d+(st|nd|rd|th)", street) else "", ""])
     return rows
 
 
