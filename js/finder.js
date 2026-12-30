@@ -716,9 +716,9 @@ function whyNot(network, ask, prefs, stop, far) {
  *
  * Each ride has `stops`, in the order it reaches them: { i: place in ask.stops, along: metres, index: place in the points of line() }.
  *
- * Returns { rides, graph } or { problem }, as why() explains it, with `stop` as well when it is about one of the stops. stopGaps is like
+ * Returns { rides, all, graph } or { problem }, as why() explains it, with `stop` as well when it is about one of the stops. stopGaps is like
  * fromEnd, for each stop. fromEnd is how many metres from ask.end the ride gets. With tooShort, the time or distance asked for is less than any way there
- * needs, and the rides are the most direct ones instead.
+ * needs, and the rides are the most direct ones instead. `all` holds every ride that was looked at, best first, for moreRides().
  */
 export function findRides(network, ask) {
   const prefs = { ...DEFAULTS, ...ask.prefs }, bike = BIKES[ask.bike] || BIKES.regular;
@@ -837,8 +837,77 @@ export function findRides(network, ask) {
       if (chosen.length < 3 && !chosen.includes(ride) && ride.score < chosen[0].score * 1.7 && chosen.every((c) => overlap(g, c, ride) < most)) chosen.push(ride);
     }
   }
-  for (const ride of chosen) ride.stops = calls(g, ride.path, by);
-  return { rides: label(chosen), graph: g, stopGaps: spots.slice(ask.end ? 2 : 1).map((s) => s.distance), tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromStart: spots[0].distance, fromEnd: ask.end ? spots[1].distance : 0 };
+  for (const ride of rides) ride.stops = calls(g, ride.path, by);
+  return { rides: label(chosen), all: rides, graph: g, stopGaps: spots.slice(ask.end ? 2 : 1).map((s) => s.distance), tooShort, tooMuchGravel: prefs.gravel === 1 && gravelly(chosen[0].path), fromStart: spots[0].distance, fromEnd: ask.end ? spots[1].distance : 0 };
+}
+
+// ------------------------------------------------------------------ rides not seen before
+
+const FRESH = { score: 1.2, busy: 0.03, overlap: 0.5, searches: 4 };
+
+/** A number for each stretch of a ride, to know the ride again another day. The numbers stay the same when the road map is rebuilt. */
+export function markOf(g, path) {
+  const spot = (v) => Math.imul(g.lon[v], 0x9e3779b1) ^ Math.imul(g.lat[v], 0x85ebca6b);
+  const one = (d) => { const h = Math.imul(spot(tail(g, d)) + spot(headOf(g, d)) | 0, 0xc2b2ae35); return (h ^ (h >>> 15)) >>> 0; };
+  return [...new Set(path.map(one))];
+}
+
+/** Is this much the same ride as one shown on another day? A short ride inside a much longer one is not. */
+function known(g, ride, marks) {
+  const like = marks.filter(({ metres: m }) => ride.metres / m > 0.75 && ride.metres / m < 1.33);
+  if (!like.length) return false;
+  const parts = ride.path.map((d) => [markOf(g, [d])[0], metres(g, d)]);
+  return like.some(({ stretches: s }) => {
+    return parts.reduce((sum, [mark, m]) => sum + (s.has(mark) ? m : 0), 0) >= FRESH.overlap * ride.metres;
+  });
+}
+
+/**
+ * Rides for one ask, three at a time. Each call gives three that are plainly different from those before, as findRides() would return them.
+ * ask.known holds the rides shown on other days, as [{ metres, stretches: markOf() }]. The first three are the best ride and two
+ * that are not among those. When there are no more good ones the first three come again, with `round` set.
+ */
+export function moreRides(network, ask) {
+  const found = [], shown = [], marks = (ask.known || []).map((k) => ({ ...k, stretches: new Set(k.stretches) }));
+  let first;
+  const old = (ride) => (ride.known ??= known(found[0].graph, ride, marks));
+  const search = () => found.push(findRides(network, { ...ask, seed: found.length + 1 }));
+  /** Fill `got` up to three with good rides that are not like any shown, searching again if need be. */
+  const fill = (got) => {
+    const { graph: g, rides: [best] } = found[0], busy = Math.max(FRESH.busy, best.kinds[5] / best.metres);
+    const take = (test) => {
+      const good = found.flatMap((f) => f.all || []).filter((r) => r.score <= best.score * FRESH.score && r.kinds[5] / r.metres <= busy && test(r));
+      for (const r of good.sort((p, q) => p.score - q.score)) {
+        if (got.length < 3 && [...shown, ...got].every((s) => overlap(g, s, r) < FRESH.overlap)) got.push(r);
+      }
+    };
+    take((r) => !old(r));
+    for (let i = 0; got.length < 3 && i < FRESH.searches; i++) { search(); take((r) => !old(r)); }
+    return () => take(() => true);
+  };
+  return () => {
+    if (!found.length) {
+      search();
+      const [start] = found;
+      if (start.problem || start.tooShort || !(ask.minutes || ask.km)) return start;
+      const [best, ...rest] = start.rides;
+      old(best); // so that whoever keeps the list knows it is on it
+      first = start.rides;
+      if (rest.some(old)) {
+        first = [best, ...rest.filter((r) => !old(r))];
+        fill(first);
+        for (const r of rest) if (first.length < 3 && !first.includes(r)) first.push(r);
+      }
+      shown.push(...first);
+      return { ...start, rides: label(first) };
+    }
+    const got = [];
+    fill(got)();
+    if (!got.length) shown.length = 0;
+    const rides = got.length ? got : first, tooMuchGravel = (ask.prefs?.gravel ?? DEFAULTS.gravel) === 1 && rides[0].loose / rides[0].metres > GRAVEL_SHARE;
+    shown.push(...rides);
+    return { ...found[0], rides: label(rides), tooMuchGravel, round: !got.length };
+  };
 }
 
 /** Where a ride first reaches each of some nodes, in the order it does. */

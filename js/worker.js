@@ -1,9 +1,10 @@
 // Does the heavy work away from the page, so the map never stutters.
 import { loadGraph, isPath, streetName, metres, nearest } from './graph.js';
-import { findRides, line, network } from './finder.js';
+import { moreRides, markOf, line, network } from './finder.js';
 import { directions, withCalls, roadsAlong } from './turns.js';
 import { titleFor, titleBy } from './places.js';
 
+let next, asked; // the rides for the last plan, three at a time, and that plan
 let graph, places, latest, coming; // coming: the roads being loaded, before their places are here too
 
 onmessage = async ({ data }) => {
@@ -32,7 +33,8 @@ onmessage = async ({ data }) => {
       const { distance, edge } = nearest(graph, data.name, (e) => !!streetName(graph, e * 2));
       return postMessage({ id: data.id, name: distance < 250 ? streetName(graph, edge * 2) : '' });
     }
-    const { ask, id } = data, found = findRides(graph, ask);
+    if (!data.others) next = moreRides(graph, asked = data.ask);
+    const { id } = data, ask = asked, found = next();
     if (found.problem) return postMessage({ id, ...found });
     const rides = found.rides.map((ride) => {
       const drawn = line(found.graph, ride.path);
@@ -44,9 +46,9 @@ onmessage = async ({ data }) => {
       const stops = ride.stops.map((s) => ({ ...s, name: ask.names[s.i] }));
       const title = stops.length ? titleBy(stops.map((s) => s.name), !ask.end) : titleFor(ride, drawn.points, places, { start: ask.start, end: ask.end, loop: !ask.end });
       const { path, trails, notes, ...rest } = ride;
-      return { ...rest, ...drawn, stops, steps: withCalls(directions(found.graph, path, drawn.points), drawn.points, stops), roads: roadsAlong(found.graph, path), title, notes: notes.map(({ ids, ...note }) => note) };
+      return { ...rest, ...drawn, stops, mark: ride.known ? null : markOf(found.graph, path), steps: withCalls(directions(found.graph, path, drawn.points), drawn.points, stops), roads: roadsAlong(found.graph, path), title, notes: notes.map(({ ids, ...note }) => note) };
     });
-    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, fromStart: found.fromStart, fromEnd: found.fromEnd, stopGaps: found.stopGaps });
+    postMessage({ id, rides, tooShort: found.tooShort, tooMuchGravel: found.tooMuchGravel, round: found.round, fromStart: found.fromStart, fromEnd: found.fromEnd, stopGaps: found.stopGaps });
   } catch (error) {
     postMessage({ id: data.id, problem: 'broken', detail: String(error && error.stack) });
   }

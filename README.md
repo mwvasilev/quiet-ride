@@ -2,7 +2,7 @@
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
 where to (or nowhere, for a loop), any stops on the way, how long, and how much you mind traffic, hills and dull scenery. It shows up to three
-rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
+rides with their trade-offs, and **Show others** brings three more that are plainly different. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
 It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 Two other areas have a page and a map of their own: [Toronto, the rest of the GTA and Hamilton](https://lemonsqueezy.app/toronto/), and [Ottawa and Gatineau](https://lemonsqueezy.app/ottawa/) with the towns and rail trails around them.
@@ -19,6 +19,8 @@ The Gulf Islands have no button there: being on one, or searching for a place on
 No server plans the rides. The road map for your region downloads once and the ride is worked out on the phone, and so is the address search.
 Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
 the phone so that it survives the page reloading, and is deleted when you end it or arrive.
+The last 30 rides it showed you are remembered on the phone too, so that another day brings different ones: only their length and a number for each
+stretch, not a line or a place. Clearing the site's data in the browser forgets them.
 
 Visits are counted with [GoatCounter](https://www.goatcounter.com). It is told which page was opened (the front page or an area's), the link that led to it and the
 size of the screen, and sees the browser and IP address as any website does. It is never told your location, the places you search for or your rides.

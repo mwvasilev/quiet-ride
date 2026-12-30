@@ -31,8 +31,8 @@ const share = (part, whole) => {
 
 // ------------------------------------------------------------------ what the rider asked for
 
-// Choices are remembered on this phone. Places are not.
-const SAVED = 'quiet-ride-choices', LAST = `quiet-ride-region${place.keys}`;
+// Choices are remembered on this phone. Places are not, only which rides were shown (see remember()).
+const SAVED = 'quiet-ride-choices', SHOWN = 'quiet-ride-shown', LAST = `quiet-ride-region${place.keys}`;
 const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
@@ -42,7 +42,7 @@ const MOST_STOPS = 8;
 const AREA = document.documentElement.dataset.region; // the region this page is for. The front page has none
 let picked = !!AREA; // did they say where to ride? Then where the phone is doesn't change it
 let away = null; // the page for where the phone is, when that is not this one
-let here = null, regions = [], region, map, ride, list, seed = 1, stretch = false;
+let here = null, regions = [], region, map, ride, list, stretch = false;
 
 function read() {
   try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; }
@@ -561,20 +561,33 @@ function explain(answer, by) {
   }
 }
 
+// The rides shown lately, so that another day brings different ones. A ride is kept as its length and a number for each stretch of it,
+// not as a line or a place, and it never leaves the phone.
+const MOST_SHOWN = 30, today = () => new Date().toDateString();
+const readShown = () => { try { return JSON.parse(localStorage.getItem(SHOWN)) || []; } catch { return []; } };
+/** Rides from today don't count, so that the same plan gives the same rides until tomorrow. */
+const shownBefore = () => readShown().filter((s) => s.day !== today());
+function remember(list) {
+  const shown = readShown(), fresh = list.filter((r) => r.mark).map((r) => ({ day: today(), metres: Math.round(r.metres), stretches: r.mark }))
+    .filter((r) => !shown.some((s) => s.metres === r.metres && s.stretches.length === r.stretches.length));
+  try { localStorage.setItem(SHOWN, JSON.stringify([...shown, ...fresh].slice(-MOST_SHOWN))); } catch { /* private browsing, or no room */ }
+}
+
+let sets = [], at = 0; // every three rides shown for this plan, with what to say about them, and which are on the screen
 let rides = [], chosen = 0, lit = null; // lit: the kind of road picked out on the map, or null
 
 let busy = false, again = false; // again: the plan changed while rides were being found
-async function run() {
+async function run(others = false) {
   if (busy) { again = true; return; }
   busy = true;
-  const button = $('find'), others = [$('go'), $('show-list')];
-  for (const b of [button, ...others]) b.disabled = true;
+  const button = $('find'), rest = [$('go'), $('show-list')];
+  for (const b of [button, ...rest]) b.disabled = true;
   if (form.hidden) message('Finding rides…');
   if ($('more')) $('more').disabled = true;
   button.textContent = 'Finding rides…';
   try {
     await settling; // a place typed just before the tap
-    if (!spots.start) {
+    if (!spots.start && !others) {
       const problem = await locate();
       if (problem && !here) return back(problem);
       if (!inside(here)) return back(`You’re not in ${region.name}. Type a start there or tap the map.`);
@@ -582,40 +595,53 @@ async function run() {
     await Promise.all(stops.map((s) => s.naming));
     const start = spots.start?.at || here, end = spots.end?.at || null, by = stops;
     const long = !isDirect();
-    const answer = await find({ start, end, stops: by.map((s) => s.at), names: by.map((s) => (s.name === ON_MAP ? 'your spot on the map' : s.name)), back: !!end && form.elements.trip.value === 'back', bike: choices.bike, seed,
+    const answer = others ? await send({ others }) : await find({ start, end, stops: by.map((s) => s.at), names: by.map((s) => (s.name === ON_MAP ? 'your spot on the map' : s.name)), back: !!end && form.elements.trip.value === 'back', bike: choices.bike, known: shownBefore(),
       minutes: long && choices.unit === 'time' ? choices.minutes : 0, km: long && choices.unit === 'km' ? choices.km : 0,
       prefs: Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, choices[k]])) });
     if (answer.problem) {
       if (answer.detail) console.error(answer.detail);
       return explain(answer, by);
     }
-    rides = answer.rides;
+    const { rides } = answer;
     for (const r of rides) {
       Object.assign(r, { fromStart: answer.fromStart, fromEnd: answer.fromEnd,
         stops: r.stops.map((s, k) => ({ ...s, at: by[s.i].at, number: k + 1, gap: answer.stopGaps[s.i] })) });
     }
     const missed = long && !answer.tooShort && Math.abs(rides[0].off) > 0.15;
-    message([
+    const words = [
+      answer.round && 'Those were all the good rides for this plan. Here are the first ones again.',
       answer.tooShort && `${asked()} isn’t enough. The most direct way ${end ? form.elements.trip.value === 'back' ? 'there and back' : 'there' : 'by your stops'} is about ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}, so these are the direct ways.`,
       missed && `Nothing quite that long fits here. The closest is ${choices.unit === 'time' ? duration(rides[0].seconds / 60) : distance(rides[0].metres)}.`,
       answer.tooMuchGravel && 'More than a quarter of this is loose gravel. The ways with less had more busy road, or there were none.',
-    ].filter(Boolean).join(' '));
+    ].filter(Boolean).join(' ');
+    if (long && !answer.tooShort) remember(rides);
+    if (!others) sets = [];
+    sets.push({ rides, words, more: long && !answer.tooShort });
     form.hidden = true;
     roadTypes(false);
     $('results').hidden = $('change').hidden = false;
     $('locate').hidden = true;
-    $('sheet').scrollTop = 0;
-    pick(0, true);
+    turnTo(sets.length - 1);
   } catch (error) {
     console.error(error);
     back('The road map didn’t load. Check your connection and reload the page.');
   } finally {
-    for (const b of [button, ...others]) b.disabled = false;
+    for (const b of [button, ...rest]) b.disabled = false;
     busy = false;
     if ($('more')) $('more').disabled = false;
     button.textContent = findLabel();
     if (again) { again = false; if (form.hidden) run(); }
   }
+}
+
+/** Show one of the threes. */
+function turnTo(i) {
+  at = i;
+  rides = sets[at].rides;
+  message(sets[at].words);
+  $('sheet').scrollTop = 0;
+  lit = null;
+  pick(0, true);
 }
 
 function message(words) {
@@ -638,7 +664,7 @@ function back(problem = '') {
 for (const [id, bike] of Object.entries(BIKES)) $('bike').append(el('option', { value: id, textContent: bike.short }));
 menus = [...form.querySelectorAll('select')].map(menu);
 
-form.addEventListener('submit', (event) => { event.preventDefault(); seed = 1; run(); });
+form.addEventListener('submit', (event) => { event.preventDefault(); run(); });
 $('change').addEventListener('click', () => back());
 $('go').addEventListener('click', () => ride.start(rides[chosen]));
 $('show-list').addEventListener('click', () => {
@@ -657,6 +683,7 @@ function showOnly(k) {
   map.showOnly(k);
   const all = $('cards').querySelector('.all');
   if (all) all.hidden = k === null;
+  if ($('more')) $('more').hidden = k !== null; // they take the same corner
   for (const button of $('cards').querySelectorAll('.names span button')) button.setAttribute('aria-pressed', +button.dataset.kind === k);
 }
 for (const id of ['go', 'show-list']) $(id)?.addEventListener('click', () => showOnly(null)); // riding and the directions show every kind
@@ -712,7 +739,7 @@ function pick(i, fit = false) {
       .map(([name, m]) => [name, (r) => (m(r) >= 15 ? distance(m(r)) : '–')]),
     ...(rides.some((r) => r.rough) ? [['Rough trail', (r) => (r.rough ? distance(r.rough) : '–')]] : []),
   ];
-  const names = el('div', { className: 'names' }, el('button', { type: 'button', className: 'all', hidden: true, textContent: 'Show all', onclick: () => showOnly(null) }), ...rows.map(([name, , color, k]) => {
+  const names = el('div', { className: 'names' }, sets[at].more ? el('button', { type: 'button', id: 'more', textContent: 'Show others', onclick: () => (at < sets.length - 1 ? turnTo(at + 1) : run(true)) }) : null, el('button', { type: 'button', className: 'all', hidden: true, textContent: 'Show all', onclick: () => showOnly(null) }), ...rows.map(([name, , color, k]) => {
     const row = el('span', {}, ...(color ? [el('button', { type: 'button', disabled: rides[i].kinds[k] < 10, onclick: () => showOnly(lit === k ? null : k) }, el('i', { style: `background:${color}` }), name)] : [name]));
     if (!color) row.setAttribute('aria-hidden', 'true'); // each ride says these itself
     else {
@@ -752,7 +779,7 @@ function detail(r) {
     el('h2', { textContent: r.title }),
     el('p', { className: 'fine', textContent: counted < 100 ? `Traffic is counted on ${counted}% of these streets and estimated on the rest.` : '' }),
     el('div', { className: 'after' }, download(r),
-      isDirect() ? null : el('button', { type: 'button', className: 'quiet', id: 'more', textContent: 'Other ideas', onclick: () => { seed++; run(); } })),
+      at ? el('button', { type: 'button', className: 'quiet', id: 'earlier', textContent: 'Back to the last three', onclick: () => turnTo(at - 1) }) : null),
     el('details', { className: 'fold' }, el('summary', { textContent: 'Hills and fine print' }), hill(r),
       el('p', { className: 'fine', textContent: [
         r.busyLane >= 30 && `${distance(r.busyLane)} of the painted lane is beside heavy traffic.`,
