@@ -1,4 +1,5 @@
 import * as maplibregl from '../vendor/maplibre/maplibre-gl.mjs';
+import { place } from './place.js';
 
 // The two looks. Metal mode is the dark one: its map is nearly black, so its road colours are softer
 // than they could be, or a whole city of them is too much to look at.
@@ -25,7 +26,7 @@ const byKind = ({ kinds }) => ['match', ['get', 'level'], ...kinds.slice(1).flat
 const empty = { type: 'FeatureCollection', features: [] };
 
 // One map lies under every region and the sea and land between them. Only the parts in view are downloaded.
-const BASE = { url: 'data/map.pmtiles', bounds: [[-124.2, 48.1], [-121.5, 49.7]] };
+const BASE = { url: place.map, bounds: place.bounds };
 
 function style(regions, c) {
   const color = byKind(c), text = (color) => ({ 'text-color': color, 'text-halo-color': c.halo, 'text-halo-width': 1.6 });

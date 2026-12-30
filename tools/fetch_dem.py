@@ -6,6 +6,7 @@ usage: python3 tools/fetch_dem.py REGION OUT.tif
 import json
 import sys
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import rasterio
@@ -26,46 +27,51 @@ width, height = int((east - west) / CELL), int((north - south) / CELL)
 
 index = json.load(urllib.request.urlopen(BASE + "mosaic_tile_index.geojson"))
 area = box(*transform_bounds("EPSG:4326", 3979, *region["bbox"]))
-tiles = [f["properties"]["id"] for f in index["features"] if shape(f["geometry"]).intersects(area)]
-print("tiles", tiles)
+tiles = {f["properties"]["id"]: shape(f["geometry"]) for f in index["features"] if shape(f["geometry"]).intersects(area)}
+print("tiles", list(tiles))
 
-dem = np.full((height, width), np.nan, "float32")
-for tile in tiles:
-    url = f"/vsicurl/{BASE}hrdem-mosaic-2m/{tile}-mosaic-2m-dtm.tif"
-    try:
-        with rasterio.open(url, OVERVIEW_LEVEL=0) as src, WarpedVRT(
-            src, crs=region["utm"], transform=transform, width=width, height=height,
-            resampling=rasterio.enums.Resampling.bilinear,
-        ) as vrt:
-            data = vrt.read(1, masked=True)
-    except rasterio.errors.RasterioIOError as err:
-        print("skipped", tile, err)
-        continue
-    dem = np.where(np.isnan(dem) & ~data.mask, data.data, dem)
-
-dem[dem < -20] = np.nan  # a few broken squares at the edge of the lidar; nothing here is that far below the sea
-print("lidar covers %.0f%%" % (100 * np.mean(~np.isnan(dem))), "range", np.nanmin(dem), np.nanmax(dem))
-
-# Where nobody has flown lidar, such as the hills behind Shawnigan Lake, take the 30 m model. Not within 100 m of the lidar:
-# there a gap is mostly water or a hole of a few metres, and build_region.py carries a road straight across it.
-# Block by block, because the distances for a whole region at once take 10 GB.
+# Block by block, because a big region at 4 m doesn't fit in memory. Each block is read with a margin, for the rule about gaps below.
 BLOCK, EDGE = 4096, 100 // CELL
-gaps = np.isnan(dem)
-with rasterio.open(f"/vsicurl/{BASE}mrdem-30/mrdem-30-dtm.tif") as src, WarpedVRT(
-    src, crs=region["utm"], transform=transform, width=width, height=height, resampling=rasterio.enums.Resampling.bilinear,
-) as vrt:
-    for top in range(0, height, BLOCK):
-        for left in range(0, width, BLOCK):
-            y0, x0 = max(0, top - EDGE), max(0, left - EDGE)
-            part = gaps[y0:top + BLOCK + EDGE, x0:left + BLOCK + EDGE]
-            far = part if part.all() else distance_transform_edt(part) > EDGE
-            here = np.s_[top:top + BLOCK, left:left + BLOCK]
-            far = far[top - y0:, left - x0:][:dem[here].shape[0], :dem[here].shape[1]]
-            if far.any():
-                rough = vrt.read(1, window=Window(left, top, far.shape[1], far.shape[0]), masked=True)
-                dem[here][far & ~rough.mask] = rough.data[far & ~rough.mask]
-print("with the 30 m model %.0f%%" % (100 * np.mean(~np.isnan(dem))))
+grid = dict(crs=region["utm"], resampling=rasterio.enums.Resampling.bilinear)
 
-with rasterio.open(sys.argv[2], "w", driver="GTiff", width=width, height=height, count=1, dtype="float32",
-                   crs=region["utm"], transform=transform, nodata=np.nan, compress="deflate") as out:
-    out.write(dem, 1)
+
+def heights(top, left):
+    """One block of heights, and how much of it is lidar."""
+    y0, x0 = max(0, top - EDGE), max(0, left - EDGE)
+    y1, x1 = min(height, top + BLOCK + EDGE), min(width, left + BLOCK + EDGE)
+    part = np.full((y1 - y0, x1 - x0), np.nan, "float32")
+    place = transform * rasterio.Affine.translation(x0, y0)
+    spot = box(*transform_bounds(region["utm"], 3979, *rasterio.transform.array_bounds(y1 - y0, x1 - x0, place)))
+    for tile, square in tiles.items():
+        if not square.intersects(spot):
+            continue
+        try:
+            with rasterio.open(f"/vsicurl/{BASE}hrdem-mosaic-2m/{tile}-mosaic-2m-dtm.tif", OVERVIEW_LEVEL=0) as src, \
+                    WarpedVRT(src, transform=place, width=x1 - x0, height=y1 - y0, **grid) as vrt:
+                data = vrt.read(1, masked=True)
+        except rasterio.errors.RasterioIOError as err:
+            print("skipped", tile, err)
+            continue
+        part = np.where(np.isnan(part) & ~data.mask, data.data, part)
+    part[part < -20] = np.nan  # a few broken squares at the edge of the lidar; nothing here is that far below the sea
+    gaps = np.isnan(part)
+    here = np.s_[top - y0:min(height, top + BLOCK) - y0, left - x0:min(width, left + BLOCK) - x0]
+    # Where nobody has flown lidar, such as the hills behind Shawnigan Lake, take the 30 m model. Not within 100 m of the lidar:
+    # there a gap is mostly water or a hole of a few metres, and build_region.py carries a road straight across it.
+    far = gaps if gaps.all() else distance_transform_edt(gaps) > EDGE
+    if far[here].any():
+        with rasterio.open(f"/vsicurl/{BASE}mrdem-30/mrdem-30-dtm.tif") as src, \
+                WarpedVRT(src, transform=place, width=x1 - x0, height=y1 - y0, **grid) as vrt:
+            rough = vrt.read(1, masked=True)
+        part = np.where(far & ~rough.mask, rough.data, part)
+    return top, left, part[here], np.mean(~gaps[here])
+
+
+lidar = []
+with rasterio.open(sys.argv[2], "w", driver="GTiff", width=width, height=height, count=1, dtype="float32", crs=region["utm"],
+                   transform=transform, nodata=np.nan, compress="deflate", tiled=True, bigtiff="if_safer") as out, ThreadPoolExecutor(4) as pool:
+    for top, left, part, share in pool.map(lambda at: heights(*at), [(y, x) for y in range(0, height, BLOCK) for x in range(0, width, BLOCK)]):
+        out.write(part, 1, window=Window(left, top, part.shape[1], part.shape[0]))
+        lidar.append(share * part.size)
+        print(f"{len(lidar)} blocks, {100 * share:.0f}% lidar, {np.nanmin(part) if not np.isnan(part).all() else 0:.0f} to {np.nanmax(part) if not np.isnan(part).all() else 0:.0f} m", flush=True)
+print("lidar covers %.0f%%" % (100 * sum(lidar) / width / height))

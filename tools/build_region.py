@@ -1,7 +1,7 @@
 """Turn an OpenStreetMap extract into the files the app loads for one region.
 
 usage: python3 tools/build_region.py REGION EXTRACT.osm.pbf DEM.tif
-       python3 tools/build_region.py map EXTRACT.osm.pbf WORKDIR
+       python3 tools/build_region.py map EXTRACT.osm.pbf WORKDIR     (or toronto-map)
 
 The first writes data/REGION.graph.gz (roads for the route finder). The second writes WORKDIR/*.geojson,
 the input for the one map that lies under every region (see tools/build_tiles.sh).
@@ -23,6 +23,7 @@ import shapely
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
+from rasterio.windows import Window
 from scipy.ndimage import distance_transform_edt
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -33,7 +34,7 @@ import region as regions
 from build_places import place_kind
 
 REGION, PBF, DEM = sys.argv[1:4]
-MAP_ONLY = REGION == "map"
+MAP_ONLY = REGION.endswith("map")
 CONF = regions.region(REGION)
 BBOX = CONF["bbox"]
 TO_UTM = Transformer.from_crs(4326, CONF["utm"], always_xy=True)
@@ -172,7 +173,9 @@ def estimate(tags):
     if kind in ("motorway", "trunk", "primary", "secondary"):
         return BUSY
     if kind == "tertiary":
-        # Counts say most collectors signed 40 or more are busy, and most signed 30 are not.
+        # Victoria's counts say most collectors signed 40 or more are busy, and most signed 30 are not. Toronto's say most are busy, whatever the sign.
+        if CONF.get("busy_collectors"):
+            return BUSY
         limit = tags.get("maxspeed", "30").split()[0]
         return BUSY if limit.isdigit() and int(limit) >= 40 else SOME
     if kind == "unclassified":
@@ -312,6 +315,9 @@ for line in shore:
             for i in tree.query(probe, "within"):
                 votes[int(i)] += weight
 sea = [f for i, f in enumerate(faces) if votes[i] > 0]
+# Lakes too big to be whole in the extract, from tools/fetch_lakes.py.
+for lake in json.load(open(CONF["lakes"]))["features"] if "lakes" in CONF else ():
+    sea.append(shapely.geometry.shape(lake["geometry"]).intersection(frame))
 print("sea pieces", len(sea), "covering %.0f%%" % (100 * sum(f.area for f in sea) / frame.area))
 
 # ---------------------------------------------------------------- the map under every region
@@ -400,14 +406,23 @@ corners = [TO_UTM.transform(x, y) for x in BBOX[::2] for y in BBOX[1::2]]
 X0, Y1 = min(c[0] for c in corners), max(c[1] for c in corners)
 W, H = int((max(c[0] for c in corners) - X0) / CELL) + 1, int((Y1 - min(c[1] for c in corners)) / CELL) + 1
 GRID = from_origin(X0, Y1, CELL, CELL)
+FAR, BLOCK = 160, 2048  # no distance below looks further than FAR metres
 
 
 def distance_to(geoms, minimum_area=0):
+    """Metres to the nearest of these, right up to FAR and no more than roughly that beyond it. In blocks, to spare the memory."""
     shapes = [g for g in (to_utm(g) for g in geoms) if g.length > 0 and g.area >= minimum_area]
     if not shapes:
         return np.full((H, W), 1e6, "float32")
     mask = rasterize(shapes, out_shape=(H, W), transform=GRID, all_touched=True)
-    return (distance_transform_edt(mask == 0) * CELL).astype("float32")
+    out, edge = np.full((H, W), 1e6, "float32"), FAR // CELL + 1
+    for top in range(0, H, BLOCK):
+        for left in range(0, W, BLOCK):
+            y0, x0 = max(0, top - edge), max(0, left - edge)
+            part = mask[y0:top + BLOCK + edge, x0:left + BLOCK + edge]
+            if part.any():
+                out[top:top + BLOCK, left:left + BLOCK] = distance_transform_edt(part == 0)[top - y0:, left - x0:][:BLOCK, :BLOCK] * CELL
+    return out
 
 
 scenic_grid = np.zeros((H, W), "float32")
@@ -427,17 +442,22 @@ def sample(grid, xy):
     return grid[row, col]
 
 
-with rasterio.open(DEM) as src:
-    dem, dem_t = src.read(1), src.transform
-
-
 def height(xy):
-    """Metres above the sea, NaN where the lidar has a gap."""
-    c, r = (xy[:, 0] - dem_t.c) / dem_t.a - 0.5, (xy[:, 1] - dem_t.f) / dem_t.e - 0.5
-    ci, ri = np.clip(np.floor(c).astype(int), 0, dem.shape[1] - 2), np.clip(np.floor(r).astype(int), 0, dem.shape[0] - 2)
-    f, g = np.clip(c - ci, 0, 1), np.clip(r - ri, 0, 1)
-    return ((1 - g) * ((1 - f) * dem[ri, ci] + f * dem[ri, ci + 1])
-            + g * ((1 - f) * dem[ri + 1, ci] + f * dem[ri + 1, ci + 1]))
+    """Metres above the sea, NaN where the lidar has a gap. Read in blocks, because a big region doesn't fit in memory."""
+    out = np.full(len(xy), np.nan)
+    with rasterio.open(DEM) as src:
+        t = src.transform
+        c, r = (xy[:, 0] - t.c) / t.a - 0.5, (xy[:, 1] - t.f) / t.e - 0.5
+        ci, ri = np.clip(np.floor(c).astype(int), 0, src.width - 2), np.clip(np.floor(r).astype(int), 0, src.height - 2)
+        f, g = np.clip(c - ci, 0, 1), np.clip(r - ri, 0, 1)
+        block = ri // BLOCK * 100000 + ci // BLOCK
+        order = np.argsort(block, kind="stable")
+        for here in np.split(order, np.flatnonzero(np.diff(block[order])) + 1):
+            top, left = ri[here[0]] // BLOCK * BLOCK, ci[here[0]] // BLOCK * BLOCK
+            dem = src.read(1, window=Window(left, top, min(BLOCK + 1, src.width - left), min(BLOCK + 1, src.height - top)))
+            y, x, v, u = ri[here] - top, ci[here] - left, g[here], f[here]
+            out[here] = (1 - v) * ((1 - u) * dem[y, x] + u * dem[y, x + 1]) + v * ((1 - u) * dem[y + 1, x] + u * dem[y + 1, x + 1])
+    return out
 
 
 # ---------------------------------------------------------------- traffic counts
@@ -448,13 +468,23 @@ if CONF.get("counts"):
         if year >= OLDEST_COUNT:
             counts.append((*TO_UTM.transform(lon, lat), street, vehicles, year))
 SUFFIX = {"street": "st", "avenue": "ave", "road": "rd", "drive": "dr", "place": "pl", "crescent": "cres",
-          "boulevard": "blvd", "terrace": "terr", "lane": "ln", "court": "crt", "highway": "hwy"}
+          "boulevard": "blvd", "terrace": "terr", "lane": "ln", "court": "crt", "highway": "hwy",
+          "trail": "trl", "circle": "crcl", "parkway": "pkwy", "gate": "gt", "gardens": "gdns", "grove": "grv", "heights": "hts", "circuit": "crct",
+          "square": "sq", "ter": "terr", "north": "n", "south": "s", "east": "e", "west": "w", "park": "pk", "woods": "wds", "saint": "st", "mount": "mt"}
 
 
 def street_key(name):
     return " ".join(SUFFIX.get(w, w) for w in name.lower().replace(".", "").replace("'", "").split())
 
 
+# A count without a street belongs to the road it was taken on.
+if any(not c[2] for c in counts):
+    roads = [(t["name"], LineString([TO_UTM.transform(*nodes[i]) for i in ids])) for t, ids, _ in ways if t.get("name") and t["highway"] in DRIVE]
+    tree = shapely.STRtree([line for _, line in roads])
+    for i, (x, y, street, *rest) in enumerate(counts):
+        near = tree.query_nearest(Point(x, y), max_distance=15) if not street else ()
+        if len(near):
+            counts[i] = (x, y, roads[near[0]][0], *rest)
 by_street = collections.defaultdict(list)
 for i, c in enumerate(counts):
     by_street[street_key(c[2])].append(i)
@@ -720,10 +750,14 @@ def fit_heights():
     size = len(points)
     slope = scipy.sparse.coo_matrix((np.concatenate([stiff, stiff, -stiff, -stiff]), (np.concatenate([p, q, p, q]),
                                     np.concatenate([p, q, q, p]))), (size, size)).tocsc()
-    weight = np.ones(size)
+    slope, steep = slope.tocsr(), slope.diagonal()
+    weight, fit = np.ones(size), lidar
     for _ in range(6):
         w = trust * weight + 1e-6
-        fit = scipy.sparse.linalg.spsolve(slope + scipy.sparse.diags(w, format="csc"), w * lidar)
+        # Solved step by step from the last answer, which needs far less memory than an exact solution and ends within a centimetre of it.
+        easy = scipy.sparse.linalg.LinearOperator((size, size), lambda v: v / (steep + w))
+        fit, left_over = scipy.sparse.linalg.cg(slope + scipy.sparse.diags(w, format="csr"), w * lidar, x0=fit, rtol=1e-7, maxiter=5000, M=easy)
+        assert not left_over, "the heights did not settle"
         weight = 1 / np.maximum(1, np.abs(fit - lidar) / scale)
     return fit, inside_of
 
