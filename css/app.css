@@ -156,9 +156,21 @@ body:has(#results:not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #
 input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
 #pace-menu{flex:none;border:0;border-radius:11px;height:44px;padding:0 21px 0 9px;font-size:16px;font-weight:500;background:var(--fill) var(--down) no-repeat right 7px center/10px}
 #pace-menu:has(~#amount[hidden]){flex:1}
-#pace:not([hidden])~#amount{min-width:0;font-size:17px}
+#pace-menu>i{display:none} /* as wide as the choice that shows, so that the slider gets the rest */
+#pace.loop~#pace-menu{order:3}
+#pace:not(.loop)~#amount{min-width:0;font-size:17px}
+#track{flex:1;display:flex;min-width:0}
+#track[hidden]{display:none}
+/* A range has two sliders, one on the other, on a line of their own so that both handles are easy to grab. */
+.amount:has(#most:not([hidden])){flex-wrap:wrap;row-gap:0}
+.amount:has(#most:not([hidden])) #amount{flex:1}
+#track:has(#most:not([hidden])){order:4;flex:1 0 100%;position:relative;height:44px;--in:calc(14px + (100% - 28px)*var(--low));--out:calc(14px + (100% - 28px)*var(--high));
+ background:linear-gradient(90deg,var(--line) var(--in),var(--sign) var(--in) var(--out),var(--line) var(--out)) no-repeat center/100% 8px}
+#track:has(#most:not([hidden])) input{position:absolute;inset:0;width:100%;appearance:none;background:none;pointer-events:none}
+#track input::-webkit-slider-thumb{pointer-events:auto}
+#track:has(#most:not([hidden])) input::-webkit-slider-thumb{appearance:none;width:28px;height:28px;border:3px solid var(--paper);border-radius:50%;background:var(--sign);box-shadow:0 1px 4px rgb(0 0 0/.35)}
+#track:has(#most:not([hidden])) input::-moz-range-thumb{pointer-events:auto;width:22px;height:22px;border:3px solid var(--paper);border-radius:50%;background:var(--sign)}
 #whole{margin:0 2px 6px}
-#unit{margin-left:auto;white-space:nowrap}
 /* Each button shows what is set now. js/menu.js makes the menus. */
 .data{display:none!important}
 .menu{display:grid;align-items:center;justify-items:start;text-align:left;white-space:nowrap}
