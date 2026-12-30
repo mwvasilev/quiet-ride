@@ -682,11 +682,10 @@ function turnTo(i) {
 
 // ------------------------------------------------------------------ sharing a ride
 
-// A ride often starts at home, so where it starts is left out of the link unless they add it. An end is too, when it is a street
-// address or a spot on the map and not a place with a name. js/link.js says how.
+// The link holds the whole ride, from its real start. Whoever shares it can leave out where it starts or ends: js/link.js says how.
+// Nothing says what kind of place the start is, and its name or address is not in the link.
 let shared = null; // the ride a friend sent, while it is on the screen
 let making = 0, outgoing = null; // outgoing: what the Share link button sends, ready before the tap because a phone only shares from one
-const isPrivate = (spot) => !spot?.kind || spot.kind === 'Address';
 const SECRET = 'quiet-ride-hide';
 function secret() { // two numbers that never leave the phone, so that nobody can work back from the cut ends of a ride
   try {
@@ -706,9 +705,8 @@ function openSharing() {
   $('sheet').scrollTop = 0;
   const { loop } = rides[chosen];
   $('no-start-what').textContent = loop ? 'Leave out where it starts and ends' : 'Leave out where it starts';
-  $('no-start').checked = isPrivate(spots.start);
+  $('no-start').checked = $('no-end').checked = false;
   $('no-end-row').hidden = loop;
-  $('no-end').checked = !loop && isPrivate(spots.end);
   $('sharing-title').focus({ preventScroll: true });
   makeLink();
 }
