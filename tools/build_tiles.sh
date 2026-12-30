@@ -8,4 +8,4 @@ tippecanoe -q -f -o "${2:-data/map.pmtiles}" -Z8 -z14 --no-tile-size-limit --no-
   -L"{\"file\":\"$1/green.geojson\",\"layer\":\"green\"}" \
   -L"{\"file\":\"$1/roads.geojson\",\"layer\":\"roads\"}" \
   -L"{\"file\":\"$1/labels.geojson\",\"layer\":\"labels\"}" \
-  -j '{"roads":["any",[">=","r",4],["all",[">=","$zoom",11],[">=","r",3]],["all",[">=","$zoom",12],["==","r",0]],["all",[">=","$zoom",13],[">=","r",2]],[">=","$zoom",14]],"labels":["any",["<=","w",1],["all",[">=","$zoom",11],["<=","w",2]],[">=","$zoom",12]]}'
+  -j '{"roads":["any",[">=","r",4],["all",[">=","$zoom",11],[">=","r",3]],["all",[">=","$zoom",12],["==","r",0]],["all",[">=","$zoom",13],[">=","r",2]],[">=","$zoom",14]],"labels":["any",["<=","w",1],["all",[">=","$zoom",11],["<=","w",3]],[">=","$zoom",12]]}'
