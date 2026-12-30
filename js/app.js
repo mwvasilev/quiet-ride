@@ -5,6 +5,7 @@ import { toGpx } from './gpx.js';
 import { rideScreen, underWay } from './ride.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
+import { place, elsewhere } from './place.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -30,13 +31,14 @@ const share = (part, whole) => {
 // ------------------------------------------------------------------ what the rider asked for
 
 // Choices are remembered on this phone. Places are not.
-const SAVED = 'quiet-ride-choices', LAST = 'quiet-ride-region';
+const SAVED = 'quiet-ride-choices', LAST = `quiet-ride-region${place.keys}`;
 const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, ...read() };
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
 let stops = []; // the same, for places to call at on the way, in any order
 const MOST_STOPS = 8;
+let away = null; // the page for where the phone is, when that is not this one
 let here = null, regions = [], region, map, ride, list, seed = 1, stretch = false;
 
 function read() {
@@ -164,10 +166,12 @@ const inside = ([lon, lat], { bbox, area } = region) => lon > bbox[0] && lon < b
     const [bx, by] = area[(i + 1) % area.length];
     return (ay > lat) !== (by > lat) && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax ? !odd : odd;
   }, false));
+const OUTSIDE = 'You’re outside';
 const covered = () => regions.map((r) => r.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const regionAt = (at) => regions.find((r) => inside(at, r));
 const say = (message, loud = false) => {
   $('where').textContent = message;
+  if (away && message.startsWith(OUTSIDE)) $('where').append(' ', el('a', { href: away.page, textContent: `Open the ${away.name} map` }));
   $('where').classList.toggle('loud', loud);
 };
 
@@ -258,7 +262,8 @@ function locate() {
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       const at = [coords.longitude, coords.latitude];
       const home = regionAt(at);
-      if (!home) return done(`You’re outside the areas covered so far: ${covered()}. Type a start or tap the map.`);
+      away = home ? null : elsewhere(at);
+      if (!home) return done(`${OUTSIDE} the areas covered so far: ${covered()}. Type a start or tap the map.`);
       here = at;
       map.pin('me', at);
       if (home !== region && !spots.start && !spots.end) useRegion(home);
@@ -520,7 +525,7 @@ const PROBLEMS = {
   'start-far': ({ distance: m }) => `The closest road or path to the start is ${distance(m)} away. Move the start.`,
   'end-far': ({ distance: m }, to) => `The closest road or path to ${to} is ${distance(m)} away. Pick somewhere nearer to one.`,
   'cut-off': ({ distance: m }, to) => `The map has no way to ${to} by bike, whatever you allow. The closest you can get is ${distance(m)} away.`,
-  island: (_, to) => `There’s no road from here to ${to}. It’s on another island, and rides don’t take ferries.`,
+  island: (_, to) => `There’s no road from here to ${to}. It’s across the water, and rides don’t take ferries.`,
   'no-way': (_, to) => to ? `There’s no way to ${to} from here, whatever you allow.` : 'There’s no loop from here, whatever you allow. Try another start.',
   'same-place': () => 'That’s where you are already. Clear “To” for a loop.',
   broken: () => 'Something went wrong finding a ride. Reload the page and try again.',
@@ -801,7 +806,7 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
 
 (async () => {
   const met = choices.met || underWay() ? null : intro();
-  regions = await json('data/regions.json');
+  regions = await json(place.regions);
   // The last region used is the best guess until the phone says where it is.
   region = regions.find((r) => r.id === lastRegion()) || regions[0];
   map = await createMap(regions, region, {
@@ -840,5 +845,5 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
   const problem = await locate();
   if (here && inside(here) && !spots.start && $('ride').hidden) map.go(here, 13);
   else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
-  if (problem.startsWith('You’re outside')) say(problem);
+  if (problem.startsWith(OUTSIDE)) say(problem);
 })().catch((error) => { console.error(error); $('hello').className = 'done'; say('The map didn’t load. Check your connection and reload the page.'); });

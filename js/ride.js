@@ -2,9 +2,10 @@
 import { follow, facing, say, swing, roadNear, slice } from './turns.js';
 import { arrow, picture, FLAG } from './directions.js';
 import { KINDS } from './map.js';
+import { place } from './place.js';
 import { watchPlace, watchCompass, speak, hush, stayAwake } from './phone.js';
 
-const SAVED = 'quiet-ride-under-way', FORGET = 12 * 3600e3;
+const SAVED = `quiet-ride-under-way${place.keys}`, FORGET = 12 * 3600e3;
 const EARLY = 150, NOW = 40; // metres before a turn to announce it, and to say it again
 const TOGETHER = 60;         // turns closer than this are given as one: "left, then right"
 const POOR = 100;            // metres of GPS error that are too many to follow a street

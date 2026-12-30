@@ -1,6 +1,6 @@
 """Build the street address list for one region from Statistics Canada's National Address Register.
 
-usage: python3 tools/build_addresses.py REGION NAR.zip     (needs pyarrow; REGION must be in British Columbia)
+usage: python3 tools/build_addresses.py REGION NAR.zip     (needs pyarrow; REGION must be in one province)
 
 The register is at https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202612.zip (1.6 GB).
 Writes data/REGION.addresses.json as {"origin": [lat, lon], "streets": [[street, city, numbers, lats, lons], ...]}.
@@ -26,13 +26,13 @@ west, south, east, north = conf["bbox"]
 PLACE = ["BG_LATITUDE", "BG_LONGITUDE", "BF_REPPOINT_LATITUDE", "BF_REPPOINT_LONGITUDE"]
 TEXT = ["CIVIC_NO", "CIVIC_NO_SUFFIX", "OFFICIAL_STREET_NAME", "OFFICIAL_STREET_TYPE", "OFFICIAL_STREET_DIR",
         "CSD_ENG_NAME", "CSD_TYPE_ENG_CODE", "MAIL_MUN_NAME"]
-MUNICIPALITY = {"CY", "DM", "T", "VL"}  # the rest are reserves and unincorporated areas, better known by their mailing city
+MUNICIPALITY = {"CY", "DM", "T", "VL", "C", "CV", "MU", "TP"}  # the rest are reserves and unincorporated areas, better known by their mailing city
 # So are the municipalities that a region lists under "mailing": people say Chemainus and Crofton, not North Cowichan.
 
 streets = collections.defaultdict(dict)
 with zipfile.ZipFile(path) as z:
     for name in z.namelist():
-        if not re.search(r"Address_59.*\.csv$", name):
+        if not re.search(rf"Address_{conf.get('province', 59)}.*\.csv$", name):
             continue
         table = csv.read_csv(z.open(name), convert_options=csv.ConvertOptions(
             include_columns=TEXT + PLACE, column_types={**{k: pa.string() for k in TEXT}, **{k: pa.float64() for k in PLACE}}))
@@ -42,8 +42,8 @@ with zipfile.ZipFile(path) as z:
         for number, suffix, street, kind, side, city, sort, mail, y, x in zip(*(c.to_pylist() for c in rows.columns)):
             if not number or not street or not inside(conf, x, y):
                 continue
-            # "W 41st Ave" is how people write it, not "41st Ave W".
-            whole = " ".join(filter(None, (side, street, kind)))
+            # "W 41st Ave" is how people write it in BC, not "41st Ave W". In Ontario it is "Queen St W".
+            whole = " ".join(filter(None, (street, kind, side) if conf.get("side") == "last" else (side, street, kind)))
             town = city if sort in MUNICIPALITY and city not in conf.get("mailing", ()) else mail.title()
             streets[whole, town].setdefault((int(number), suffix or ""), (round(y * 1e5), round(x * 1e5)))
 
