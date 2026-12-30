@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
-import { network, findRides, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
+import { network, findRides, moreRides, markOf, search, price, line, DEFAULTS, BIKES, GRAVEL_SHARE } from '../js/finder.js';
 import { placeSearch, titleFor, titleBy } from '../js/places.js';
 import { directions, withCalls, facing, follow, say, swing, roadsAlong, roadNear, measure } from '../js/turns.js';
 import { legs } from '../js/directions.js';
@@ -402,4 +402,44 @@ test('names what stands in the way, and allowing it makes a ride', () => {
   assert.ok(gravel.needs[0].metres > 5000);
   for (const { change } of answer.ways) check(ask({ start: HILLSIDE, end: POTHOLES }, { ...prefs, ...change }));
   assert.ok(ask({ end: [-123.235, 48.424] }).distance > 1000); // an island with no road in the data
+});
+
+const share = (graph, p, q) => { // of the shorter ride, how much is in the other
+  const edges = new Set(p.path.map((d) => d >> 1));
+  return [...new Set(q.path.map((d) => d >> 1))].reduce((sum, e) => sum + (edges.has(e) ? graph.len[e] / 10 : 0), 0) / Math.min(p.metres - p.repeated, q.metres - q.repeated);
+};
+
+test('Show others brings rides that are plainly different, and as calm', () => {
+  const next = moreRides(g, { start: PARK, bike: 'electric-trailer', minutes: 90, prefs: {} }), seen = [];
+  for (let i = 0; i < 4; i++) {
+    const answer = next();
+    assert.ok(!answer.round);
+    assert.equal(answer.rides.length, 3);
+    for (const r of check(answer, { loop: true })) {
+      if (i) assert.ok(seen.every((s) => share(answer.graph, s, r) <= 0.5), 'much the same as one shown before');
+      assert.ok(r.kinds[5] / r.metres < 0.03);
+      assert.ok(Math.abs(r.seconds / 5400 - 1) <= 0.121);
+      seen.push(r);
+    }
+  }
+});
+
+test('another day keeps the best ride and changes the others', () => {
+  const plan = { start: PARK, bike: 'electric-trailer', minutes: 90, prefs: {} }, first = moreRides(g, plan)();
+  const known = first.rides.map((r) => ({ metres: r.metres, stretches: markOf(first.graph, r.path) }));
+  assert.deepEqual(moreRides(g, plan)().rides.map((r) => r.path), first.rides.map((r) => r.path), 'the same plan on the same day');
+  const later = moreRides(g, { ...plan, known })();
+  assert.deepEqual(later.rides[0].path, first.rides[0].path);
+  assert.equal(later.rides.length, 3);
+  for (const r of later.rides.slice(1)) assert.ok(first.rides.every((s) => share(later.graph, s, r) <= 0.55));
+});
+
+test('when the good rides run out, the first ones come again', () => {
+  const next = moreRides(g, { start: PARK, bike: 'electric-trailer', minutes: 20, prefs: { traffic: 2, gravel: 0 }, tries: 4 }), first = next();
+  for (let i = 0; i < 40; i++) {
+    const answer = next();
+    assert.ok(answer.rides.length);
+    if (answer.round) return assert.deepEqual(answer.rides.map((r) => r.path), first.rides.map((r) => r.path));
+  }
+  assert.fail('never came round');
 });

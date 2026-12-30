@@ -199,7 +199,9 @@ fieldset{border:0;margin:4px 0;padding:0}
 #cards span{font-size:14px;line-height:var(--line-height);height:var(--line-height);white-space:nowrap}
 .names{position:relative;flex:none;padding-top:62px;color:var(--soft)}
 .names i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.names .all{border:0;position:absolute;top:6px;left:0;height:44px;padding:0 14px;border-radius:12px;background:var(--sign);color:#fff;font-weight:600;font-size:15px}
+.names :is(.all,#more){border:0;position:absolute;top:6px;left:0;height:44px;padding:0 14px;border-radius:12px;background:var(--sign);color:#fff;font-weight:600;font-size:15px;white-space:nowrap}
+.names #more{padding:0 12px;border:1.5px solid var(--ink);background:none;color:var(--ink)}
+.names #more:disabled{opacity:.5}
 .names span button{display:block;height:22px;margin:1px 0 1px -7px;padding:0 7px 0 6px;border:1px solid var(--line);border-radius:11px;background:var(--fill);color:var(--ink);font-size:14px;line-height:20px}
 .names span button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .names span button:disabled{background:none;border-color:transparent;color:var(--soft)}
@@ -312,7 +314,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  & #amount{font-size:23px}
  & #cards b{font-size:20px;letter-spacing:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
- & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
+ & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#more,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
  & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
  & #brand{border-radius:3px;background:var(--main);box-shadow:0 0 0 1.5px var(--off)}
  & #brand i{left:14px;top:3px;width:78px;height:42px}
