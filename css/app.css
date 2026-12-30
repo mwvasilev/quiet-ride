@@ -50,12 +50,22 @@ body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hid
 /* The opening screen, until the map is drawn. It leaves by itself after a while, in case the map never comes. */
 #hello{position:absolute;z-index:9;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:48px;overflow:hidden;background:var(--hello);animation:leave .3s 8s both}
 #hello.done{animation:leave .3s .4s both}
-#hello .logo{width:min(76vw,380px);aspect-ratio:2;background:var(--logo) no-repeat center/contain}
+#hello .logo{position:relative;width:min(76vw,380px);aspect-ratio:2;background:var(--logo) no-repeat center/contain}
 /* The bike rides in, keeps riding while the map loads, and rides on as the screen fades. Only transforms move, so loading can't make it stutter.
    Its parts are pictures of the whole width, one under the other in one file. The wheels are cut out of the last two. */
 #hello .road{position:relative;width:100%;display:grid;justify-items:center}
 #hello .road::before{content:"";position:absolute;left:0;right:-60px;top:var(--ground);height:3px;background:repeating-linear-gradient(90deg,var(--ink) 0 34px,transparent 34px 60px);opacity:.55;animation:road .43s linear infinite}
 #hello .bike{position:relative;width:min(76vw,380px);aspect-ratio:500/216;animation:ride-in 1.3s cubic-bezier(.2,.8,.3,1) both}
+/* the same again when the look is switched, for a set time. A tap skips it */
+#hello.again{animation:leave .35s 2.3s both}
+#hello.again .bike{animation:ride-in 1.1s cubic-bezier(.2,.8,.3,1) both,ride-off .9s 1.8s cubic-bezier(.4,0,.9,.6) forwards}
+#hello.again.skip{animation-delay:0s}
+#hello .storm,#hello .storm>*{position:absolute;inset:0;width:100%;height:100%}
+#hello .storm i{background:radial-gradient(circle at 24% 0,#dfe6ff,#7f8bb8 55%,#3b4160);opacity:0;animation:flash .7s ease-out both}
+#hello .storm i+i{background:radial-gradient(circle at 72% 0,#dfe6ff,#7f8bb8 55%,#3b4160)}
+#hello .strike{fill:none;stroke:#fff;stroke-width:4;stroke-linejoin:bevel;opacity:0;animation:strike .8s ease-out both}
+#hello .strike .branch{stroke-width:1.8}
+#hello .storm i+i,#hello .strike+.strike{animation-delay:.9s}
 #hello.done .bike{animation:ride-in 1.3s cubic-bezier(.2,.8,.3,1) both,ride-off .7s cubic-bezier(.4,0,.9,.6) both}
 #hello .bike i{position:absolute;inset:0;z-index:1;background:var(--parts) no-repeat 0 0/100% 600%}
 #hello .bike .body{animation:bump .75s ease-in-out infinite alternate}
@@ -73,6 +83,8 @@ body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hid
 @keyframes flap{from{transform:skewY(-7deg)}to{transform:skewY(8deg) scaleX(.92)}}
 @keyframes nod{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
 @keyframes headbang{from{transform:translateY(-2%) rotate(-7deg)}to{transform:translateY(2.4%) rotate(11deg)}}
+@keyframes flash{0%{opacity:0}7%{opacity:.6}100%{opacity:0}}
+@keyframes strike{0%{opacity:0}5%,30%{opacity:1}100%{opacity:0}}
 @keyframes leave{to{opacity:0;visibility:hidden}}
 /* The intro: a cover, then the words, with the button always in reach. */
 #intro{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--paper);color:var(--ink);overflow-y:auto;overscroll-behavior:contain;outline:0}
@@ -346,7 +358,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  .typing:has(#by:not([hidden])) .field ul{max-height:min(320px,calc(var(--seen,100vh) - 168px))}
  .typing .maplibregl-ctrl-top-right{display:none}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}#hello .road,#hello .road *,#hello .road::before{animation:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}#hello .road,#hello .road *,#hello .road::before,#hello .storm *{animation:none!important}#hello .strike{opacity:.5}}
 
 /* The map credit stays readable, without the button and the white pill. */
 .maplibregl-ctrl-top-right .maplibregl-ctrl-attrib{background:none!important;padding:0!important;margin:8px 10px!important;min-height:0;font:11px Figtree,sans-serif}

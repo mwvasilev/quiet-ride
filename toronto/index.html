@@ -145,7 +145,7 @@
 // Browsers keep files for ten minutes, so just after an update a page could run with old code. Ask whether each file has changed before
 // the app starts: the answer is short when it hasn't, and a changed one replaces the copy the browser kept.
 (async () => {
-  const code = ['addr', 'app', 'directions', 'finder', 'gpx', 'graph', 'map', 'menu', 'phone', 'place', 'places', 'ride', 'search-worker', 'turns', 'worker'];
+  const code = ['addr', 'app', 'directions', 'finder', 'gpx', 'graph', 'map', 'menu', 'phone', 'place', 'places', 'ride', 'search-worker', 'storm', 'turns', 'worker'];
   const dated = (url, cache) => fetch(url, { cache }).then(async (r) => { await r.blob(); return Date.parse(r.headers.get('last-modified')) || 0; });
   const style = 'css/app.css', page = location.href.split('#')[0];
   const check = async () => {
