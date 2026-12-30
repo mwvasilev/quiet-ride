@@ -54,25 +54,23 @@ function save() {
   try { localStorage.setItem(SAVED, JSON.stringify(choices)); } catch { /* private browsing */ }
 }
 
-// Metal mode is the dark look. It follows the phone's own setting, until they change it: on a phone
-// by tapping the logo, and on a wide screen with the button at the foot of the panel.
-const night = matchMedia('(prefers-color-scheme: dark)');
-const look = () => choices.look || (night.matches ? 'metal' : 'lemon');
+// Metal mode is the dark look. Everyone starts in lemon, whatever their phone's setting, until they pick metal: with the
+// button at the foot of the panel on a wide screen, or on a phone with the one under the logo or the logo itself.
+const look = () => (choices.look === 'metal' ? 'metal' : 'lemon');
 const findLabel = () => (look() === 'metal' ? 'Summon rides' : 'Find rides');
 function dress() {
   const metal = look() === 'metal';
   document.documentElement.dataset.look = look();
   document.querySelector('meta[name=theme-color]').content = metal ? '#0d0c0c' : '#ffd91a';
   const other = metal ? 'Lemon mode' : 'Metal mode';
-  $('look').querySelector('span').textContent = other;
+  for (const button of document.querySelectorAll('.look')) button.querySelector('span').textContent = other;
   $('brand').setAttribute('aria-label', `Lemon Squeezy. Change to ${other.toLowerCase()}`);
   if (!$('find').disabled) $('find').textContent = findLabel();
   map?.look(look());
 }
 function changeLook() {
   const next = look() === 'metal' ? 'lemon' : 'metal';
-  if (next === (night.matches ? 'metal' : 'lemon')) delete choices.look;
-  else choices.look = next;
+  choices.look = next;
   save();
   dress();
   // The opening screen again, in the new look.
@@ -86,8 +84,7 @@ function changeLook() {
   else hushStorm();
 }
 $('hello').addEventListener('click', () => $('hello').classList.add('skip'));
-for (const id of ['brand', 'look']) $(id).addEventListener('click', changeLook);
-night.addEventListener('change', dress);
+for (const button of document.querySelectorAll('#brand,.look')) button.addEventListener('click', changeLook);
 dress();
 
 let menus = []; // functions that bring each menu's button up to date

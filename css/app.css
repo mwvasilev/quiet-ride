@@ -30,14 +30,18 @@ button{cursor:pointer;touch-action:manipulation}
 /* On a phone it sits on the map, and tapping it changes the look. On a wide screen it heads the panel instead. */
 #brand{position:absolute;left:12px;top:calc(38px + env(safe-area-inset-top));width:126px;height:32px;border:0;border-radius:16px;background:var(--badge) no-repeat center 60%/104px #ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.3)}
 #brand::after{content:"";position:absolute;inset:-8px} /* easier to tap than it looks */
-body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hidden])) #brand{display:none}
+body:has(#results:not([hidden])) :is(#brand,#switch),.picking :is(#brand,#switch),body:has(#types:not([hidden])) :is(#brand,#switch){display:none}
+/* the mode by name, under the logo */
+#switch{position:absolute;left:12px;top:calc(78px + env(safe-area-inset-top));display:flex;align-items:center;gap:5px;height:30px;padding:0 11px 0 8px;border:0;border-radius:15px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);color:var(--ink);font-size:13px;font-weight:600}
+#switch::after{content:"";position:absolute;inset:-4px -8px -10px} /* easier to tap than it looks */
+#switch svg{width:18px}
 #name,#foot{display:none}
 #foot{justify-content:space-between;margin:auto -6px 0;padding-top:12px}
 #foot button{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--soft);font-size:15px}
 #foot button:hover{color:var(--ink)}
-#look svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.5}
-#look .horn{fill:currentColor;stroke:none}
-[data-look=metal] #look .horns,[data-look=lemon] #look .slice{display:none}
+.look svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.5}
+.look .horn{fill:currentColor;stroke:none}
+[data-look=metal] .look .horns,[data-look=lemon] .look .slice{display:none}
 /* Who made it: at the foot of the panel on a wide screen, and at the end of the intro. */
 .credits{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;color:var(--soft);font-size:13px}
 .credits span{margin-right:auto}
@@ -246,7 +250,7 @@ fieldset{border:0;margin:4px 0;padding:0}
 #resume .main{margin-top:8px}
 
 /* Riding: big and plain, to be read at a glance from a handlebar. */
-.riding :is(#sheet,#locate,#colours,#change,#brand,.pin.me){display:none!important}
+.riding :is(#sheet,#locate,#colours,#change,#brand,#switch,.pin.me){display:none!important}
 #turn{position:absolute;inset:0 0 auto 0;display:flex;align-items:center;gap:14px;background:var(--sign);color:#fff;
  padding:calc(12px + env(safe-area-inset-top)) 18px 14px;box-shadow:0 2px 14px rgb(20 48 43/.3)}
 #turn.off{background:var(--lost);color:var(--on-lost)}
@@ -309,6 +313,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
  & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
  & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
+ & #switch{top:calc(77px + env(safe-area-inset-top));border-radius:3px;box-shadow:0 0 0 1.5px var(--off)}
  & #brand{top:calc(12px + env(safe-area-inset-top));width:92px;height:57px;border-radius:3px;background:var(--badge) no-repeat center/80px var(--paper);box-shadow:0 0 0 1.5px var(--off)}
  & .maplibregl-popup-tip{border-top-color:var(--paper);border-bottom-color:var(--paper)}
 }
@@ -321,7 +326,7 @@ fieldset{border:0;margin:4px 0;padding:0}
 }
 /* Room for the name at the top of the panel, and for changing the look at its foot. */
 @media(min-width:760px) and (min-height:481px){
- #brand{display:none}
+ #brand,#switch{display:none}
  #sheet{display:flex;flex-direction:column}
  #sheet>*{flex:none}
  #name{display:block;width:232px;height:44px;margin:2px auto 16px;background:var(--badge) no-repeat center/contain}
@@ -342,7 +347,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  .front .start{width:100%;max-width:560px;margin:0 auto;padding:10px 48px 20px}
 }
 /* A phone on its side. An open keyboard also makes the page short, so an upright phone must not match: hence min-width. */
-@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}#change,#brand{left:calc(50% + 12px)}}
+@media(max-height:480px) and (min-width:560px) and (max-width:900px){#map{inset:0 0 0 50%}#sheet{inset:0 auto 0 0;width:50%;height:100%;border-radius:0}#locate{bottom:32px}#change,#brand,#switch{left:calc(50% + 12px)}}
 @media(max-width:759px){
  /* As tall as the settings need, and never more than most of the screen. js/app.js measures --plan. */
  body:has(#plan:not([hidden])){--sheet:min(calc(var(--plan,300px) + 10px),80%)}
@@ -358,7 +363,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  body.typing:has(#plan){--sheet:16px} /* the map runs 16px under the sheet, so this is none */
  .typing #sheet:has(#plan){inset:var(--pan,0px) 0 auto 0;height:auto;overflow:visible;border-radius:0 0 18px 18px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;box-shadow:0 2px 16px rgb(20 48 43/.2)}
  .typing #plan>:not(h1,.ends),.typing #resume,.typing #locate{display:none}
- body.typing:has(#plan:not([hidden])) #brand{display:none}
+ body.typing:has(#plan:not([hidden])) :is(#brand,#switch){display:none}
  .typing .field ul{max-height:min(320px,calc(var(--seen,100vh) - 124px))}
  .typing:has(#by:not([hidden])) .field ul{max-height:min(320px,calc(var(--seen,100vh) - 168px))}
  .typing .maplibregl-ctrl-top-right{display:none}
