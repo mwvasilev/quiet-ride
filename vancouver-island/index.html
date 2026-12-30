@@ -1,0 +1,189 @@
+<!doctype html>
+<!-- Made from index.html by tools/build_pages.mjs. Edit that one. -->
+<html lang="en" data-place="bc" data-region="victoria">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<title>Lemon Squeezy Vancouver Island</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Plan an easy bike ride on calm streets and trails on Vancouver Island, by destination, time or distance.">
+<meta name="theme-color" content="#ffd91a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="brand/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Lemon Squeezy">
+<link rel="preload" href="vendor/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<script>
+// Before anything is drawn, so that metal mode doesn't start with a yellow flash. js/app.js takes over from here.
+{ let look; try {
+    const choices = JSON.parse(localStorage.getItem('quiet-ride-choices'));
+    look = choices?.look;
+    // Whoever chose Toronto gets its page from the front page too, unless a ride is under way here.
+    if (!document.documentElement.dataset.region && choices?.page === 'toronto' && !localStorage.getItem('quiet-ride-under-way')) location.replace('toronto/');
+  } catch { /* private browsing */ }
+  document.documentElement.dataset.look = look || (matchMedia('(prefers-color-scheme: dark)').matches ? 'metal' : 'lemon'); }
+</script>
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<div id="hello" aria-hidden="true"><i class="logo"></i><div class="road"><div class="bike"><i class="wheel small"></i><i class="body"></i><i class="head"></i><i class="flag"></i><i class="wheel back"></i><i class="wheel front"></i><i class="frame"></i></div></div></div>
+<button id="brand" type="button"></button>
+<button id="change" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Change</button>
+<div id="colours"><button id="colours-on" type="button" aria-pressed="false"><i></i><i></i><i></i>Colour roads</button><ul id="colours-key" hidden></ul></div>
+<button id="locate" type="button" aria-label="Show where I am">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+</button>
+
+<section id="ride" aria-label="Riding" hidden>
+  <div id="turn"><svg id="turn-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><div><b id="turn-far"></b><span id="turn-what"></span></div></div>
+  <div id="ride-bar">
+    <button id="centre" type="button" hidden>Centre on me</button>
+    <button id="up" type="button" aria-label="Which way is up"><svg viewBox="0 0 24 24" aria-hidden="true"><g id="needle"><path class="n" d="M12 2l4.5 10h-9z"/><path class="s" d="M12 22l4.5-10h-9z"/></g></svg><span id="up-what"></span></button>
+    <button id="list" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Directions</span></button>
+    <div id="about" role="status" hidden><i id="about-dot"></i><div><b id="about-kind"></b><span id="about-more"></span></div><button id="about-close" type="button" aria-label="Close">×</button></div>
+    <p id="screen-off" hidden>This browser can’t keep the screen on. For the ride, set Auto-Lock to Never in Settings, Display &amp; Brightness.</p>
+    <div class="now">
+      <div><b id="left"></b><span>to go</span></div>
+      <div><b id="left-time"></b><span>about</span></div>
+      <button id="voice" type="button" aria-label="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+      <button id="end-ride" type="button">End</button>
+    </div>
+  </div>
+</section>
+
+<section id="directions" role="dialog" aria-label="Directions" hidden>
+  <header><h2>Directions</h2><button id="directions-close" type="button">Close</button></header>
+  <ol id="directions-rows"></ol>
+</section>
+
+<dialog id="welcome" class="front" aria-labelledby="welcome-title" tabindex="-1" autofocus>
+  <div class="cover"><i class="logo"></i><i class="bike"></i></div>
+  <div class="words">
+    <h1 id="welcome-title">Where are you riding?</h1>
+    <!-- Each area has a page of its own, for direct links. tools/build_pages.mjs makes them. The Gulf Islands have no button: the phone's location or a search there opens them. -->
+    <div class="areas">
+      <a href="vancouver/" data-page="bc" data-region="vancouver">Vancouver</a>
+      <a href="vancouver-island/" data-page="bc" data-region="victoria">Vancouver Island</a>
+      <a href="toronto/" data-page="toronto" data-region="toronto">Toronto</a>
+    </div>
+    <p class="fine">Next, your browser will ask for your location, so that rides can start where you are. It stays on your phone.</p>
+    <button type="button" class="quiet" id="welcome-stop" hidden>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="intro" class="front" aria-labelledby="intro-title" tabindex="-1" autofocus>
+  <div class="cover"><i class="logo"></i><i class="bike"></i></div>
+  <div class="words">
+    <h1 id="intro-title">How it works</h1>
+    <p class="lead">Quiet bike rides, made for riding with a kid in tow, or a slow Sunday.</p>
+    <ol>
+      <li><b>Say where, or just how long.</b> With nowhere to go, it plans a loop that brings you back.</li>
+      <li><b>Pick your setup.</b> An e-bike with a trailer and a kid on their own bike don’t go the same speed, so ride times change to match. You choose how much traffic and how many hills are fine.</li>
+      <li><b>Compare up to three rides.</b> See how much of each is trail, bike lane, quiet street or busy road. Then ride, with spoken directions.</li>
+    </ol>
+    <h2>Why I built it</h2>
+    <p>Google Maps is built for the common denominator: getting there and back. It often sends you down some very crappy roads.</p>
+    <p>Other apps are aimed more at performance riders. I couldn’t find one that was simple, really easy to use and built for families, or that adjusted the time for different bike setups. So I made this.</p>
+    <p class="fine">It can’t promise that a road is safe. Some traffic is counted, and the rest is estimated. Your browser asks for your location, so that rides can start where you are. It stays on your phone.</p>
+    <button type="button" class="quiet" id="elsewhere">Ride somewhere else</button>
+  </div>
+  <div class="start"><button type="button" class="main" id="intro-done">Let’s ride</button></div>
+</dialog>
+
+<main id="sheet">
+  <i id="name" aria-hidden="true"></i>
+  <div id="picking" hidden><b id="picking-what" role="status"></b><button type="button" class="quiet" id="picking-stop">Cancel</button></div>
+  <div id="resume" hidden><b>You have a ride under way</b><button type="button" class="main" id="carry-on">Carry on</button><button type="button" class="quiet" id="drop">End it</button></div>
+  <form id="plan" autocomplete="off">
+    <h1 class="sr">Lemon Squeezy</h1>
+    <div class="ends">
+      <div class="field">
+        <label for="start">From</label>
+        <input id="start" type="text" enterkeyhint="search" placeholder="Where I am" role="combobox" aria-expanded="false" aria-controls="start-list" aria-autocomplete="list">
+        <button type="button" class="clear" data-for="start" aria-label="Use where I am" hidden>×</button>
+        <button type="button" id="add-stop">+ Stop</button>
+        <ul id="start-list" role="listbox" hidden></ul>
+      </div>
+      <div class="field" id="by" hidden>
+        <label for="via">Via</label>
+        <div id="stops" role="group" aria-label="Stops on the way, in any order"></div>
+        <input id="via" type="text" enterkeyhint="search" placeholder="Add a stop" role="combobox" aria-expanded="false" aria-controls="via-list" aria-autocomplete="list" hidden>
+        <ul id="via-list" role="listbox" hidden></ul>
+      </div>
+      <div class="field">
+        <label for="end">To</label>
+        <input id="end" type="text" enterkeyhint="search" placeholder="Nowhere, just a loop" role="combobox" aria-expanded="false" aria-controls="end-list" aria-autocomplete="list">
+        <select id="trip" name="trip" aria-label="Trip" hidden><option value="one">One way</option><option value="back">Round trip</option></select>
+        <button type="button" class="clear" data-for="end" aria-label="Make it a loop" hidden>×</button>
+        <ul id="end-list" role="listbox" hidden></ul>
+      </div>
+    </div>
+    <p id="where" class="hint" role="status"></p>
+    <fieldset class="long">
+      <legend class="sr">How long</legend>
+      <div class="amount"><select id="pace" aria-label="How to get there" hidden><option value="direct">Most direct</option><option value="time">Set a time</option><option value="km">Set a distance</option></select><output id="amount" for="slider">1 hour</output><input id="slider" type="range" aria-label="How long"><button type="button" class="quiet" id="unit"></button></div>
+      <p id="whole" class="hint"></p>
+    </fieldset>
+
+    <div class="chips">
+      <select id="bike" aria-label="Bike"></select>
+      <select name="traffic" aria-label="Traffic"><option value="0">Some traffic is fine</option><option value="1">Mostly quiet</option><option value="2">No busy roads</option></select>
+      <select name="hills" aria-label="Hills"><option value="0">Any hills</option><option value="1">Gentle hills</option><option value="2">Very flat</option></select>
+      <select name="scenic" aria-label="Views"><option value="0">Any views</option><option value="1">Nice views</option><option value="2">Best views</option></select>
+      <button type="button" id="roads" aria-expanded="false" aria-controls="types">Road types</button>
+    </div>
+
+    <div id="types" class="chips" role="group" aria-label="Road types" hidden>
+      <label class="allow"><input type="checkbox" name="some">Some traffic</label>
+      <label class="allow"><input type="checkbox" name="lane">Painted lane</label>
+      <label class="allow"><input type="checkbox" name="busy">Busy, no lane</label>
+      <label class="allow"><input type="checkbox" name="rough">Rough trail</label>
+      <select name="gravel" aria-label="Loose gravel"><option value="0">No gravel</option><option value="1">Some gravel</option><option value="2">Any gravel</option></select>
+      <button type="button" class="quiet about">How this app works</button>
+    </div>
+
+    <div class="go"><button type="submit" class="main" id="find">Find rides</button></div>
+  </form>
+
+  <section id="results" hidden aria-live="polite">
+    <p id="message" hidden></p>
+    <div id="cards" role="radiogroup" aria-label="Rides"></div>
+    <div id="detail"></div>
+    <div class="go two"><button type="button" id="show-list">Directions</button><button type="button" class="main" id="go">Start ride</button></div>
+  </section>
+  <div id="foot"><button id="look" type="button"><svg class="horns" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M12 8v12M6.8 11l10.4 6M6.8 17l10.4-6"/><path class="horn" d="M8.6 8.2C5.4 7.6 4 5 5 1.6 1.4 4.2 1.7 9.5 6 11.4ZM15.4 8.2C18.6 7.6 20 5 19 1.6 22.6 4.2 22.3 9.5 18 11.4Z"/></svg><svg class="slice" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 5.5v13M6.4 8.8l11.2 6.4M6.4 15.2l11.2-6.4"/></svg><span></span></button><button type="button" class="about">How it works</button></div>
+  <!-- js/app.js copies this to the end of "How it works", the only place phones show it. -->
+  <footer class="credits"><span>Made by Michael Vasilev</span>
+    <a href="https://www.linkedin.com/in/michaelvasilev" target="_blank" rel="noopener"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M26.2,4H5.8C4.8,4,4,4.8,4,5.7v20.5c0,0.9,0.8,1.7,1.8,1.7h20.4c1,0,1.8-0.8,1.8-1.7V5.7C28,4.8,27.2,4,26.2,4z M11.1,24.4 H7.6V13h3.5V24.4z M9.4,11.4c-1.1,0-2.1-0.9-2.1-2.1c0-1.2,0.9-2.1,2.1-2.1c1.1,0,2.1,0.9,2.1,2.1S10.5,11.4,9.4,11.4z M24.5,24.3 H21v-5.6c0-1.3,0-3.1-1.9-3.1c-1.9,0-2.1,1.5-2.1,2.9v5.7h-3.5V13h3.3v1.5h0.1c0.5-0.9,1.7-1.9,3.4-1.9c3.6,0,4.3,2.4,4.3,5.5V24.3z"/></svg>LinkedIn</a>
+    <a href="https://github.com/mwvasilev" target="_blank" rel="noopener"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M16,2a14,14,0,0,0-4.43,27.28c.7.13,1-.3,1-.67s0-1.21,0-2.38c-3.89.84-4.71-1.88-4.71-1.88A3.71,3.71,0,0,0,6.24,22.3c-1.27-.86.1-.85.1-.85A2.94,2.94,0,0,1,8.48,22.9a3,3,0,0,0,4.08,1.16,2.93,2.93,0,0,1,.88-1.87c-3.1-.36-6.37-1.56-6.37-6.92a5.4,5.4,0,0,1,1.44-3.76,5,5,0,0,1,.14-3.7s1.17-.38,3.85,1.43a13.3,13.3,0,0,1,7,0c2.67-1.81,3.84-1.43,3.84-1.43a5,5,0,0,1,.14,3.7,5.4,5.4,0,0,1,1.44,3.76c0,5.38-3.27,6.56-6.39,6.91a3.33,3.33,0,0,1,.95,2.59c0,1.87,0,3.38,0,3.84s.25.81,1,.67A14,14,0,0,0,16,2Z"/></svg>GitHub</a>
+    <a href="https://ko-fi.com/mikevee" target="_blank" rel="noopener"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M3 7h21v2h1.5a5.5 5.5 0 0 1 0 11H23.6A7 7 0 0 1 17 25H10a7 7 0 0 1-7-7ZM24 12v5h1.5a2.5 2.5 0 0 0 0-5ZM13.5 20.5l5-5a2.9 2.9 0 0 0-4.1-4.1l-.9.9-.9-.9a2.9 2.9 0 0 0-4.1 4.1Z"/></svg>Ko-fi</a>
+  </footer>
+</main>
+<script>
+// Browsers keep files for ten minutes, so just after an update a page could run with old code. Ask whether each file has changed before
+// the app starts: the answer is short when it hasn't, and a changed one replaces the copy the browser kept.
+(async () => {
+  const code = ['addr', 'app', 'directions', 'finder', 'gpx', 'graph', 'map', 'menu', 'phone', 'place', 'places', 'ride', 'search-worker', 'storm', 'turns', 'worker'];
+  const dated = (url, cache) => fetch(url, { cache }).then(async (r) => { await r.blob(); return Date.parse(r.headers.get('last-modified')) || 0; });
+  const style = 'css/app.css', page = location.href.split('#')[0];
+  const check = async () => {
+    const kept = await dated(style, 'force-cache');
+    const [now, css] = await Promise.all([dated(page, 'no-cache'), dated(style, 'no-cache'), ...code.map((name) => dated(`js/${name}.js`, 'no-cache'))]);
+    // The page and its style are already in use, so newer ones need a reload. Once only for each update, whatever happens.
+    const update = String(Math.max(now, css));
+    if ((now > Date.parse(document.lastModified) || css > kept) && sessionStorage.getItem('quiet-ride-update') !== update) {
+      sessionStorage.setItem('quiet-ride-update', update);
+      location.reload();
+      return true;
+    }
+  };
+  // With no connection, or a very slow one, start with what there is.
+  const reloading = await Promise.race([check().catch(() => false), new Promise((done) => setTimeout(done, 4000))]);
+  if (!reloading) document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: 'js/app.js' }));
+})();
+</script>
+<!-- Counts visits. The page address it sends never holds a place: keep it that way if links ever carry a ride. -->
+<script data-goatcounter="https://lemonsqueezy.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>

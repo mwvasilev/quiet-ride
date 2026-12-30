@@ -39,6 +39,8 @@ if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
 let stops = []; // the same, for places to call at on the way, in any order
 const MOST_STOPS = 8;
+const AREA = document.documentElement.dataset.region; // the region this page is for. The front page has none
+let picked = !!AREA; // did they say where to ride? Then where the phone is doesn't change it
 let away = null; // the page for where the phone is, when that is not this one
 let here = null, regions = [], region, map, ride, list, seed = 1, stretch = false;
 
@@ -182,7 +184,7 @@ const covered = () => regions.map((r) => r.name).join(', ').replace(/, ([^,]*)$/
 const regionAt = (at) => regions.find((r) => inside(at, r));
 const say = (message, loud = false) => {
   $('where').textContent = message;
-  if (away && message.startsWith(OUTSIDE)) $('where').append(' ', el('a', { href: away.page, textContent: `Open the ${away.name} map` }));
+  if (away && message.startsWith(OUTSIDE)) $('where').append(' ', el('a', { href: away.page, textContent: `Open the ${away.name} map`, onclick: () => { choices.page = away.id; save(); } }));
   $('where').classList.toggle('loud', loud);
 };
 
@@ -277,7 +279,9 @@ function locate() {
       if (!home) return done(`${OUTSIDE} the areas covered so far: ${covered()}. Type a start or tap the map.`);
       here = at;
       map.pin('me', at);
-      if (home !== region && !spots.start && !spots.end) useRegion(home);
+      // A region with no button on the first screen can't be picked there, so being in one still counts.
+      const offered = document.querySelector(`.areas [data-region=${home.id}]`);
+      if (home !== region && !(picked && offered) && !spots.start && !spots.end) useRegion(home);
       if (inside(at)) $('start').placeholder = 'Where I am';
       done('');
     }, () => done('Your location is off. Allow it in the browser, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
@@ -285,6 +289,7 @@ function locate() {
 }
 
 $('locate').addEventListener('click', async () => {
+  picked = false;
   const problem = await locate();
   say(problem);
   if (here && !problem) map.go(here, 15);
@@ -803,23 +808,48 @@ function download(r) {
 
 // ------------------------------------------------------------------ start up
 
-/** What this is and how it works, for someone new. Done when they close it. */
-function intro() {
-  const box = $('intro');
+/** Show one of the screens that cover the whole app. Done when it closes. */
+function front(box) {
   box.showModal();
   box.focus(); // not the button, which would light up its outline
   box.scrollTop = 0;
-  return new Promise((done) => box.addEventListener('close', () => { choices.met = true; save(); done(); }, { once: true }));
+  return new Promise((done) => box.addEventListener('close', done, { once: true }));
 }
+
+// Each area on the first screen is a link to its page, so all that is left to do is remember the choice.
+for (const link of document.querySelectorAll('.areas a')) {
+  link.addEventListener('click', (event) => {
+    Object.assign(choices, { met: true, page: link.dataset.page }); // the front page opens Toronto's next time, if that is where they ride
+    save();
+    if (link.dataset.region !== AREA) return;
+    event.preventDefault(); // it is this page
+    $('welcome').close();
+    picked = true;
+    if (region.id === AREA) return;
+    if (form.hidden) back();
+    useRegion(regions.find((r) => r.id === AREA));
+    map.go(region.center, 11.6);
+  });
+}
+$('welcome-stop').addEventListener('click', () => $('welcome').close());
+$('elsewhere').addEventListener('click', () => {
+  $('intro').close();
+  $('welcome-stop').hidden = false;
+  document.querySelector('#welcome .fine').hidden = true; // it has asked by now
+  for (const link of document.querySelectorAll('.areas a')) link.dataset.region === region.id ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current');
+  front($('welcome'));
+});
 $('intro').querySelector('.words').append(document.querySelector('.credits').cloneNode(true));
 $('intro-done').addEventListener('click', () => $('intro').close());
-for (const button of document.querySelectorAll('.about')) button.addEventListener('click', intro);
+for (const button of document.querySelectorAll('.about')) button.addEventListener('click', () => front($('intro')));
 
 (async () => {
-  const met = choices.met || underWay() ? null : intro();
+  // Someone new is asked where to ride, unless a link brought them to one area's page.
+  const asked = AREA || choices.met || underWay() ? null : front($('welcome')).then(() => { choices.met = true; save(); });
   regions = await json(place.regions);
-  // The last region used is the best guess until the phone says where it is.
-  region = regions.find((r) => r.id === lastRegion()) || regions[0];
+  // On the front page the last region used is the best guess until the phone says where it is.
+  region = regions.find((r) => r.id === (AREA || lastRegion())) || regions[0];
+  if (AREA) try { localStorage.setItem(LAST, AREA); } catch { /* private browsing */ }
   map = await createMap(regions, region, {
     onPick: (which, at) => {
       if (form.hidden && (which !== 'via' || stops.length >= MOST_STOPS || regionAt(at) !== region)) back();
@@ -849,13 +879,13 @@ for (const button of document.querySelectorAll('.about')) button.addEventListene
     $('drop').onclick = () => { $('resume').hidden = true; unfinished.forget(); };
   }
   show();
+  await asked; // before the roads download, so that only the right ones do
   load();
   map.onMoved(paintView);
   if (choices.colours) colourRoads(true);
-  await met; // the intro says why the browser is about to ask for a location
   // Without a location, the From box asks for a start. No need to say more until they look for a ride.
   const problem = await locate();
   if (here && inside(here) && !spots.start && $('ride').hidden) map.go(here, 13);
   else if (!spots.start) $('start').placeholder = 'Type a start or tap the map';
-  if (problem.startsWith(OUTSIDE)) say(problem);
+  if (problem.startsWith(OUTSIDE) && !picked) say(problem);
 })().catch((error) => { console.error(error); $('hello').className = 'done'; say('The map didn’t load. Check your connection and reload the page.'); });

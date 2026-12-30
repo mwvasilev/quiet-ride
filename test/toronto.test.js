@@ -6,7 +6,7 @@ import zlib from 'node:zlib';
 import * as net from '../js/graph.js';
 import { findRides } from '../js/finder.js';
 import { placeSearch } from '../js/places.js';
-import { toronto } from '../tools/build_pages.mjs';
+import { AREAS, areaPage } from '../tools/build_pages.mjs';
 
 const file = (name) => new URL(`../${name}`, import.meta.url);
 const raw = zlib.gunzipSync(fs.readFileSync(file('data/toronto.graph.gz')));
@@ -78,11 +78,20 @@ test('addresses and places are found the way people write them', () => {
   assert.match(first('brick works'), /Brick Works/);
 });
 
-test('the Toronto page is up to date with the front page', () => {
-  assert.equal(fs.readFileSync(file('toronto/index.html'), 'utf8'), toronto(fs.readFileSync(file('index.html'), 'utf8')), 'run node tools/build_pages.mjs');
+test('the Toronto region has all its files', () => {
   const [region] = read('toronto.regions.json'), conf = JSON.parse(fs.readFileSync(file('tools/regions.json'))).toronto;
   assert.deepEqual([region.bbox, region.area], [conf.bbox, conf.area]);
   for (const key of ['graph', 'places', 'businesses', 'addresses']) assert.ok(fs.existsSync(file(region[key])), region[key]);
+});
+
+test('every area on the first screen has an up-to-date page of its own', () => {
+  const front = fs.readFileSync(file('index.html'), 'utf8');
+  const links = [...front.matchAll(/<a href="([\w-]+)\/" data-page="(\w+)" data-region="(\w+)">([^<]+)</g)].map(([, address, place, region, name]) => [address, place, region, name]);
+  assert.deepEqual(links, Object.entries(AREAS).map(([address, { place, region, name }]) => [address, place, region, name]));
+  for (const [address, area] of Object.entries(AREAS)) {
+    assert.equal(fs.readFileSync(file(`${address}/index.html`), 'utf8'), areaPage(front, area), 'run node tools/build_pages.mjs');
+    assert.ok(read(area.place === 'bc' ? 'regions.json' : `${area.place}.regions.json`).some((r) => r.id === area.region), area.region);
+  }
 });
 
 test('the page checks every code file for a newer one before it starts', () => {

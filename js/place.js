@@ -1,4 +1,5 @@
-// Each page has a map of its own: the front page has BC, and toronto/ has Toronto. The page says which with data-place on <html>.
+// Each page has a map of its own: the front page has BC, and toronto/ has Toronto. The pages at vancouver/ and
+// vancouver-island/ use the front page's map and start in their part of it. The page says which with data-place on <html>.
 const PLACES = {
   bc: { regions: 'data/regions.json', map: 'data/map.pmtiles', bounds: [[-124.2, 48.1], [-121.5, 49.7]], page: './', keys: '' },
   toronto: { regions: 'data/toronto.regions.json', map: 'data/toronto.map.pmtiles', bounds: [[-80.4, 43.0], [-78.3, 44.6]], page: 'toronto/', keys: '-toronto' },
@@ -13,5 +14,5 @@ export function elsewhere([lon, lat]) {
     const [[west, south], [east, north]] = PLACES[id].bounds;
     return id !== here && lon > west && lon < east && lat > south && lat < north;
   });
-  return other && { name: NAMES[other], page: PLACES[other].page };
+  return other && { id: other, name: NAMES[other], page: PLACES[other].page };
 }
