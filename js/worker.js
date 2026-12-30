@@ -14,7 +14,7 @@ onmessage = async ({ data }) => {
       latest = region;
       graph = places = null;
       coming = loadGraph(data.load.graph);
-      const loaded = await Promise.all([coming, fetch(data.load.places).then((r) => r.json())]).catch((error) => error);
+      const loaded = await Promise.all([coming, fetch(data.load.places, { cache: 'no-cache' }).then((r) => r.json())]).catch((error) => error);
       if (latest !== region) return;
       if (loaded instanceof Error) return postMessage({ failed: region, detail: String(loaded.stack) });
       [graph, places] = loaded;

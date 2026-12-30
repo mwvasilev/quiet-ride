@@ -16,7 +16,7 @@ const PER_EDGE = ['a', 'b', 'len', 'up', 'down', 'steepUp', 'steepDown', 'maxUp'
   'scenic', 'water', 'name', 'count', 'gap'];
 
 export async function loadGraph(url) {
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: 'no-cache' });
   if (!response.ok) throw new Error(`Could not load ${url}: ${response.status}`);
   return decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }

@@ -84,3 +84,8 @@ test('the Toronto page is up to date with the front page', () => {
   assert.deepEqual([region.bbox, region.area], [conf.bbox, conf.area]);
   for (const key of ['graph', 'places', 'businesses', 'addresses']) assert.ok(fs.existsSync(file(region[key])), region[key]);
 });
+
+test('the page checks every code file for a newer one before it starts', () => {
+  const listed = [.../const code = \[(.*?)\]/.exec(fs.readFileSync(file('index.html'), 'utf8'))[1].matchAll(/'([^']+)'/g)].map(([, name]) => `${name}.js`);
+  assert.deepEqual(listed.sort(), fs.readdirSync(file('js')).sort());
+});

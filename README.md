@@ -39,6 +39,9 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `toronto/index.html` | Toronto's page, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
 | `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
+GitHub Pages lets browsers keep files for ten minutes. So that an update never mixes old and new ones, the page asks whether its files have changed
+before it starts the app. A new file in `js/` has to be added to the list at the foot of `index.html`, which a test checks.
+
 ## Regions
 The app uses the region the phone is in, or the one where you put the start or the destination. Until it knows, it uses the last one.
 Only that region's roads and places are downloaded at first: about 4 MB for Vancouver Island and 12 MB for Vancouver, plus the parts of the map you look at.
