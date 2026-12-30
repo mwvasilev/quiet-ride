@@ -2,7 +2,7 @@
 
 Plans easy bike rides on calm streets and trails, with a kid in tow or for a slow Sunday. Start where you are, then say
 where to (or nowhere, for a loop), any stops on the way, how long (a time or a distance, or a range of either), and how much you mind traffic, hills and dull scenery. It shows up to three
-rides with their trade-offs, and **Show others** brings three more that are plainly different. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
+rides with their trade-offs, and **Show others** brings three more that are plainly different. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file, or share the ride with friends as a link.
 
 It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 Two other areas have a page and a map of their own: [Toronto, the rest of the GTA and Hamilton](https://lemonsqueezy.app/toronto/), and [Ottawa and Gatineau](https://lemonsqueezy.app/ottawa/) with the towns and rail trails around them.
@@ -17,13 +17,24 @@ The Gulf Islands have no button there: being on one, or searching for a place on
 
 ## Your location stays on your phone
 No server plans the rides. The road map for your region downloads once and the ride is worked out on the phone, and so is the address search.
-Your start is not logged, sent or put in a link. It is in the GPX file, if you choose to save one. The ride you are on is kept on
+Your start is not logged or sent. It is in the GPX file, if you choose to save one, and in the link if you share the ride (see [Sharing a ride](#sharing-a-ride)). The ride you are on is kept on
 the phone so that it survives the page reloading, and is deleted when you end it or arrive.
 The last 30 rides it showed you are remembered on the phone too, so that another day brings different ones: only their length and a number for each
 stretch, not a line or a place. Clearing the site's data in the browser forgets them.
 
 Visits are counted with [GoatCounter](https://www.goatcounter.com). It is told which page was opened (the front page or an area's), the link that led to it and the
 size of the screen, and sees the browser and IP address as any website does. It is never told your location, the places you search for or your rides.
+
+## Sharing a ride
+The share button on a ride makes a link that opens that ride, with its map, road types and directions, on a friend's phone. There is no server, so the link itself holds the ride: about
+200 letters for 40 km. It goes after the `#`, which browsers don't send to the website or to GoatCounter. Anyone who has the link can see the ride.
+
+The link holds the whole ride, from its real start, but not the start's name or address. A tick leaves out where the ride starts, and another where a one-way ride ends. The ride is then cut where it
+leaves a circle of 600 m. The circle isn't centred on the start, and is the same one each time on one phone, so several shared rides don't point at the start either. The friend's ride begins
+250 m to about 1 km away. The map shows what the link holds before it is sent. Stops are in the link, with their names.
+
+The link holds a few points, and the shortest way between them is the ride (`js/link.js`). If the road map is rebuilt and that changes the ride, the app says so. Changing how the shortest way
+is worked out would break the links people already have, so give a new way a new `VERSION`.
 
 ## Run it
 No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python3 -m http.server` can't serve the map file.)
@@ -34,6 +45,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/finder.js` | Chooses rides. The costs, defaults, bike speeds and gravel limit are at the top of their sections |
 | `js/graph.js` | Reads the road file |
 | `js/worker.js` | Runs the finder off the main thread |
+| `js/link.js` | Turns a ride into a link and back, and leaves out where it starts |
 | `js/turns.js` | Works out the turns, and follows a rider along them |
 | `js/ride.js`, `js/directions.js` | The riding screen, and the list of turns |
 | `js/phone.js` | Location, voice and keeping the screen on. The only part of riding that an installed app would replace |

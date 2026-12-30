@@ -34,7 +34,7 @@ button{cursor:pointer;touch-action:manipulation}
 #brand i{position:absolute;left:15px;top:5px;width:80px;height:38px;background:var(--logo) no-repeat center/contain}
 #brand span{position:absolute;inset:0;display:flex;align-items:center;padding:0 0 1px 131px;clip-path:polygon(125px 0,100% 0,100% 100%,109px 100%,119px 26px,108px 28px);background:#e4e3da;color:#5a6158;font:400 17px/.95 "New Rocker",Figtree,sans-serif;letter-spacing:.02em}
 #brand svg{position:absolute;inset:0;width:100%;fill:none;stroke:#1f3d2b;stroke-width:3}
-body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hidden])) #brand{display:none}
+body:has(:is(#results,#sharing):not([hidden])) #brand,.picking #brand,body:has(#types:not([hidden])) #brand{display:none}
 #name,#foot{display:none}
 #foot{justify-content:space-between;margin:auto -6px 0;padding-top:12px}
 #foot button{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--soft);font-size:15px}
@@ -122,7 +122,7 @@ body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hid
 #colours-on[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #colours-key{margin:0;padding:7px 12px;list-style:none;border-radius:12px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);font-size:13px;line-height:19px;color:var(--ink)}
 #colours-key i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
-body:has(#results:not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #colours{display:none}
+body:has(:is(#results,#sharing):not([hidden])) #colours-key,.typing:has(#plan:not([hidden])) #colours{display:none}
 #change{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));height:44px;border:0;border-radius:22px;background:var(--paper);box-shadow:0 1px 6px rgb(20 48 43/.3);
  display:flex;align-items:center;gap:2px;padding:0 16px 0 8px;font-weight:600}
 .quiet{border:0;background:none;min-height:44px;padding:0 2px;color:var(--soft);font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
@@ -203,7 +203,15 @@ fieldset{border:0;margin:4px 0;padding:0}
 .main{display:block;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--main);color:var(--on-main);font-size:18px;font-weight:700;text-align:center}
 .main:disabled{opacity:.6}
 .two{display:flex;gap:8px}
-#show-list{flex:none;border:0;border-radius:14px;padding:0 16px;background:var(--fill);font-size:17px;font-weight:700}
+#share{flex:none;width:52px;border:0;border-radius:14px;padding:0;display:grid;place-items:center;background:var(--fill)}
+#share svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:is(#share,#show-list):disabled{opacity:.6}
+:is(#show-list,#sharing-stop){flex:none;border:0;border-radius:14px;padding:0 16px;background:var(--fill);font-size:17px;font-weight:700}
+
+#sharing h2{margin:4px 0 2px;font-size:19px;outline:0}
+#sharing p{margin:0 0 6px;font-size:15px;color:var(--soft);min-height:42px;overflow-wrap:anywhere}
+#sharing label{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line);cursor:pointer}
+#sharing input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--sign)}
 
 /* The names and the rides are columns of the same table, so every line has the same height. */
 #cards{display:flex;gap:4px;--line-height:24px}
@@ -222,6 +230,7 @@ fieldset{border:0;margin:4px 0;padding:0}
 #cards b{font-size:17px;letter-spacing:-.02em;line-height:22px;color:var(--ink);white-space:nowrap}
 #cards em{font-style:normal;font-size:12px;line-height:16px;font-weight:600;letter-spacing:-.025em;color:var(--trace);white-space:nowrap}
 @media (max-width:375px){#cards em{font-size:11px}}
+@media (max-width:359px){#share{width:46px}#show-list{padding:0 11px}#go{white-space:nowrap}[data-look=metal] #go{font-size:21px}}
 .mix{display:flex;gap:1px;height:6px;border-radius:3px;overflow:hidden;margin:5px 0}
 .mix i{min-width:2px}
 #detail h2{font-size:19px;line-height:1.2;margin:12px 0 2px;text-wrap:balance}
@@ -318,15 +327,15 @@ fieldset{border:0;margin:4px 0;padding:0}
 
 /* Metal mode is square, with old lettering where it's big enough to read. */
 [data-look=metal]{
- & :is(.main,#show-list,#amount,#cards b,#change,#directions h2,.front h1,.front h2,.areas a){font-family:"New Rocker",Figtree,sans-serif;font-weight:400;letter-spacing:.02em}
+ & :is(.main,#show-list,#sharing-stop,#sharing h2,#amount,#cards b,#change,#directions h2,.front h1,.front h2,.areas a){font-family:"New Rocker",Figtree,sans-serif;font-weight:400;letter-spacing:.02em}
  & .main{font-size:25px}
  & .front h1{font-size:30px;letter-spacing:0}
  & .front h2{font-size:24px}
- & #show-list{font-size:20px}
+ & :is(#show-list,#sharing-stop){font-size:20px}
  & #amount{font-size:23px}
  & #cards b{font-size:20px;letter-spacing:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
- & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#more,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
+ & :is(.ends,.chips>*,.main,#show-list,#share,#sharing-stop,#cards>button,.names span button,#more,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
  & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
  & #brand{border-radius:3px;background:var(--main);box-shadow:0 0 0 1.5px var(--off)}
  & #brand i{left:14px;top:3px;width:78px;height:42px}
@@ -371,6 +380,8 @@ fieldset{border:0;margin:4px 0;padding:0}
  #sheet:has(#plan:not([hidden])){padding-top:10px}
  body.picking:has(#plan){--sheet:76px}
  body:has(#results:not([hidden])){--sheet:60%}
+ body:has(#sharing:not([hidden])){--sheet:246px}
+ body:has(#sharing:not([hidden]) #no-end-row:not([hidden])){--sheet:300px}
  #sheet:has(#results:not([hidden])){padding-top:10px}
 }
 /* While an address is typed, the two boxes sit at the top of the screen with the map below. An iPhone scrolls the page to

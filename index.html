@@ -17,8 +17,8 @@
 { let look; try {
     const choices = JSON.parse(localStorage.getItem('quiet-ride-choices'));
     look = choices?.look;
-    // Whoever chose Toronto or Ottawa gets its page from the front page too, unless a ride is under way here.
-    if (!document.documentElement.dataset.region && ['toronto', 'ottawa'].includes(choices?.page) && !localStorage.getItem('quiet-ride-under-way')) location.replace(`${choices.page}/`);
+    // Whoever chose Toronto or Ottawa gets its page from the front page too, unless a ride is under way here or a friend sent one.
+    if (!location.hash.startsWith('#ride=') && !document.documentElement.dataset.region && ['toronto', 'ottawa'].includes(choices?.page) && !localStorage.getItem('quiet-ride-under-way')) location.replace(`${choices.page}/`);
   } catch { /* private browsing */ }
   document.documentElement.dataset.look = look === 'metal' ? 'metal' : 'lemon'; }
 </script>
@@ -27,7 +27,7 @@
 <div id="map" aria-label="Map"></div>
 <div id="hello" aria-hidden="true"><i class="logo"></i><div class="road"><div class="bike"><i class="wheel small"></i><i class="body"></i><i class="head"></i><i class="flag"></i><i class="wheel back"></i><i class="wheel front"></i><i class="frame"></i></div></div></div>
 <button id="brand" class="look" type="button"><i></i><span></span><svg viewBox="0 0 186 48" aria-hidden="true"><path d="M125-1L108 28 119 26 109 49"/></svg></button>
-<button id="change" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Change</button>
+<button id="change" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Change</span></button>
 <div id="colours"><button id="colours-on" type="button" aria-pressed="false"><i></i><i></i><i></i>Colour roads</button><ul id="colours-key" hidden></ul></div>
 <button id="locate" type="button" aria-label="Show where I am">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
@@ -66,7 +66,7 @@
       <a href="toronto/" data-page="toronto" data-region="toronto">Toronto</a>
       <a href="ottawa/" data-page="ottawa" data-region="ottawa">Ottawa</a>
     </div>
-    <p class="fine">Next, your browser will ask for your location, so that rides can start where you are. It stays on your phone.</p>
+    <p class="fine">Next, your browser will ask for your location, so that rides can start where you are. It stays on your phone, unless you share it.</p>
     <button type="button" class="quiet" id="welcome-stop" hidden>Cancel</button>
   </div>
 </dialog>
@@ -84,7 +84,7 @@
     <h2>Why I built it</h2>
     <p>Google Maps is built for the common denominator: getting there and back. It often sends you down some very crappy roads.</p>
     <p>Other apps are aimed more at performance riders. I couldn’t find one that was simple, really easy to use and built for families, or that adjusted the time for different bike setups. So I made this.</p>
-    <p class="fine">It can’t promise that a road is safe. Some traffic is counted, and the rest is estimated. Your browser asks for your location, so that rides can start where you are. It stays on your phone.</p>
+    <p class="fine">It can’t promise that a road is safe. Some traffic is counted, and the rest is estimated. Your browser asks for your location, so that rides can start where you are. It stays on your phone, unless you share a ride that starts there.</p>
     <button type="button" class="quiet" id="elsewhere">Ride somewhere else</button>
   </div>
   <div class="start"><button type="button" class="main" id="intro-done">Let’s ride</button></div>
@@ -149,7 +149,14 @@
     <p id="message" hidden></p>
     <div id="cards" role="radiogroup" aria-label="Rides"></div>
     <div id="detail"></div>
-    <div class="go two"><button type="button" id="show-list">Directions</button><button type="button" class="main" id="go">Start ride</button></div>
+    <div class="go two"><button type="button" id="share" aria-label="Share this ride"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7.5 7L12 2.5 16.5 7M8 11H5v10h14V11h-3"/></svg></button><button type="button" id="show-list">Directions</button><button type="button" class="main" id="go">Start ride</button></div>
+  </section>
+  <section id="sharing" aria-labelledby="sharing-title" hidden>
+    <h2 id="sharing-title" tabindex="-1">Share this ride</h2>
+    <p id="sharing-what" role="status"></p>
+    <label><input type="checkbox" id="no-start"><span id="no-start-what">Leave out where it starts</span></label>
+    <label id="no-end-row"><input type="checkbox" id="no-end"><span>Leave out where it ends</span></label>
+    <div class="go two"><button type="button" id="sharing-stop">Cancel</button><button type="button" class="main" id="send">Share link</button></div>
   </section>
   <div id="foot"><button class="look" type="button"><svg class="horns" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M12 8v12M6.8 11l10.4 6M6.8 17l10.4-6"/><path class="horn" d="M8.6 8.2C5.4 7.6 4 5 5 1.6 1.4 4.2 1.7 9.5 6 11.4ZM15.4 8.2C18.6 7.6 20 5 19 1.6 22.6 4.2 22.3 9.5 18 11.4Z"/></svg><svg class="slice" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 5.5v13M6.4 8.8l11.2 6.4M6.4 15.2l11.2-6.4"/></svg><span></span></button><button type="button" class="about">How it works</button></div>
   <!-- js/app.js copies this to the end of "How it works", the only place phones show it. -->
@@ -163,7 +170,7 @@
 // Browsers keep files for ten minutes, so just after an update a page could run with old code. Ask whether each file has changed before
 // the app starts: the answer is short when it hasn't, and a changed one replaces the copy the browser kept.
 (async () => {
-  const code = ['addr', 'app', 'directions', 'finder', 'gpx', 'graph', 'map', 'menu', 'phone', 'place', 'places', 'ride', 'search-worker', 'storm', 'turns', 'worker'];
+  const code = ['addr', 'app', 'directions', 'finder', 'gpx', 'graph', 'link', 'map', 'menu', 'phone', 'place', 'places', 'ride', 'search-worker', 'storm', 'turns', 'worker'];
   const dated = (url, cache) => fetch(url, { cache }).then(async (r) => { await r.blob(); return Date.parse(r.headers.get('last-modified')) || 0; });
   const style = 'css/app.css', page = location.href.split('#')[0];
   const check = async () => {
@@ -182,7 +189,7 @@
   if (!reloading) document.body.append(Object.assign(document.createElement('script'), { type: 'module', src: 'js/app.js' }));
 })();
 </script>
-<!-- Counts visits. The page address it sends never holds a place: keep it that way if links ever carry a ride. -->
+<!-- Counts visits. The page address it sends never holds a place: a shared ride goes after the #, which is not sent. Keep it that way. -->
 <script data-goatcounter="https://lemonsqueezy.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

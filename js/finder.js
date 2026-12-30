@@ -77,7 +77,7 @@ export function price(g, prefs) {
 
 // ------------------------------------------------------------------ shortest path
 
-class Heap {
+export class Heap {
   constructor() { this.keys = []; this.values = []; }
   push(key, value) {
     const { keys, values } = this;
@@ -921,16 +921,17 @@ export function moreRides(network, ask) {
 }
 
 /** Where a ride first reaches each of some nodes, in the order it does. */
-function calls(g, path, nodes) {
+export function calls(g, path, nodes) {
   const out = [], left = new Map(nodes.map((v, i) => [v, i]));
-  let along = 0, index = 0;
+  let along = 0, index = 0, edges = 0;
   for (const d of path) {
+    edges++;
     along += metres(g, d);
     index += shape(g, d).length - 1;
     const i = left.get(headOf(g, d));
     if (i === undefined) continue;
     left.delete(headOf(g, d));
-    out.push({ i, along, index });
+    out.push({ i, along, index, edges });
   }
   return out;
 }

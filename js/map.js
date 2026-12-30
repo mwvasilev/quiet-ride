@@ -122,7 +122,7 @@ export function mapFile(url, { FetchSource, EtagMismatch, PMTiles } = window.pmt
 
 const feature = (points, properties) => ({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: points } });
 
-export async function createMap(regions, region, { onPick, canStop, onChoose, onRemove, look }) {
+export async function createMap(regions, region, { onPick, canStop, onChoose, onRemove, canRemove, look }) {
   let colours = LOOKS[look], litKind = null; // litKind: the kind of road picked out along the ride
   const paintPage = () => colours.kinds.forEach((color, k) => document.documentElement.style.setProperty(`--road-${k}`, color));
   paintPage();
@@ -210,7 +210,7 @@ export async function createMap(regions, region, { onPick, canStop, onChoose, on
           const box = Object.assign(document.createElement('div'), { className: 'choices' });
           const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Remove stop' });
           button.onclick = () => { popup.remove(); onRemove(i); };
-          box.append(Object.assign(document.createElement('span'), { textContent: name }), button);
+          box.append(Object.assign(document.createElement('span'), { textContent: name }), ...(canRemove() ? [button] : []));
           ask(at, box);
         });
         return new maplibregl.Marker({ element }).setLngLat(at).addTo(map);
