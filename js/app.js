@@ -55,7 +55,7 @@ function save() {
 }
 
 // Metal mode is the dark look. Everyone starts in lemon, whatever their phone's setting, until they pick metal: with the
-// button at the foot of the panel on a wide screen, or on a phone with the one under the logo or the logo itself.
+// button at the foot of the panel on a wide screen, or on a phone by tapping the logo, which has the other mode's name on it.
 const look = () => (choices.look === 'metal' ? 'metal' : 'lemon');
 const findLabel = () => (look() === 'metal' ? 'Summon rides' : 'Find rides');
 function dress() {
@@ -84,7 +84,7 @@ function changeLook() {
   else hushStorm();
 }
 $('hello').addEventListener('click', () => $('hello').classList.add('skip'));
-for (const button of document.querySelectorAll('#brand,.look')) button.addEventListener('click', changeLook);
+for (const button of document.querySelectorAll('.look')) button.addEventListener('click', changeLook);
 dress();
 
 let menus = []; // functions that bring each menu's button up to date
