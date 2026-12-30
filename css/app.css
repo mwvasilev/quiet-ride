@@ -28,11 +28,12 @@ button{cursor:pointer;touch-action:manipulation}
 #locate svg,#change svg{width:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The name, on the start screen only. */
 /* On a phone it sits on the map, and tapping it changes the look. On a wide screen it heads the panel instead. */
-/* On a phone the logo is also the switch: a bolt of lightning splits it from the name of the other mode, in that mode's own look. */
+/* On a phone the logo is also the switch: a bolt of lightning splits it from the name of the other mode, in that mode's lettering.
+   The mode that is on is lit, and the one that is off is grey. */
 #brand{position:absolute;left:12px;top:calc(26px + env(safe-area-inset-top));width:186px;height:48px;padding:0;border:0;border-radius:24px;overflow:hidden;background:#ffd91a;box-shadow:0 1px 6px rgb(20 48 43/.35);text-align:left}
 #brand i{position:absolute;left:15px;top:5px;width:80px;height:38px;background:var(--logo) no-repeat center/contain}
-#brand span{position:absolute;inset:0;display:flex;align-items:center;padding:0 0 1px 131px;clip-path:polygon(125px 0,100% 0,100% 100%,109px 100%,119px 26px,108px 28px);background:#0d0c0c;color:#f4f1ea;font:400 17px/.95 "New Rocker",Figtree,sans-serif;letter-spacing:.02em}
-#brand svg{position:absolute;inset:0;width:100%;fill:none;stroke:#fff;stroke-width:3}
+#brand span{position:absolute;inset:0;display:flex;align-items:center;padding:0 0 1px 131px;clip-path:polygon(125px 0,100% 0,100% 100%,109px 100%,119px 26px,108px 28px);background:#e4e3da;color:#5a6158;font:400 17px/.95 "New Rocker",Figtree,sans-serif;letter-spacing:.02em}
+#brand svg{position:absolute;inset:0;width:100%;fill:none;stroke:#1f3d2b;stroke-width:3}
 body:has(#results:not([hidden])) #brand,.picking #brand,body:has(#types:not([hidden])) #brand{display:none}
 #name,#foot{display:none}
 #foot{justify-content:space-between;margin:auto -6px 0;padding-top:12px}
@@ -313,9 +314,10 @@ fieldset{border:0;margin:4px 0;padding:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
  & :is(.ends,.chips>*,.main,#show-list,#cards>button,.names span button,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}
  & :is(#locate,#change,#colours-on,#colours-key,#up,#list,.field ul){box-shadow:0 0 0 1.5px var(--off)}
- & #brand{border-radius:3px;background:var(--paper);box-shadow:0 0 0 1.5px var(--off)}
+ & #brand{border-radius:3px;background:var(--main);box-shadow:0 0 0 1.5px var(--off)}
  & #brand i{left:14px;top:3px;width:78px;height:42px}
- & #brand span{padding-left:130px;background:#ffd91a;color:#1f3d2b;font:800 14px/1 Figtree,sans-serif;letter-spacing:0}
+ & #brand svg{stroke:#fff}
+ & #brand span{padding-left:130px;background:#2b2927;color:#aaa59b;font:800 14px/1 Figtree,sans-serif;letter-spacing:0}
  & .maplibregl-popup-tip{border-top-color:var(--paper);border-bottom-color:var(--paper)}
 }
 
