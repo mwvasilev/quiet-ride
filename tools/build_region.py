@@ -200,12 +200,14 @@ TOWNS = {"city", "town", "village"}
 # Shops, cafes and offices, whose number says where the middle of a town is.
 CENTRE = {"cafe", "restaurant", "fast_food", "pub", "bar", "bank", "pharmacy", "library", "post_office", "ice_cream", "cinema", "townhall",
           "marketplace", "clinic", "dentist", "doctors"}
-centre, people = [], {}
+centre, people, known = [], {}, set()
 
 
 def add_place(t, lon, lat, size=0):
     if MAP_ONLY and ("shop" in t or t.get("amenity") in CENTRE):
         centre.append((lon, lat))
+    if t.get("place") and ("wikipedia" in t or "wikidata" in t):
+        known.add(t.get("name"))
     if t.get("place") in TOWNS and t.get("population", "").isdigit():
         people[t.get("name")] = int(t["population"])
     kind = place_kind(t)
@@ -380,16 +382,31 @@ if MAP_ONLY:
         labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "s": -size, "z": zoom}, zoom))
     print("named from zoom:", {z: sorted(x[1]["n"] for x in labels if x[2] == z) for z in range(8, 13)})
 
-    # Neighbourhoods are named early only where nothing else is close by. One that is really a few blocks of shops waits for the rest.
-    named = [(x[0].x, x[0].y) for x in labels if x[2] <= 12]
+    # Neighbourhoods come in a few at a time: each step in, the best known ones that are far enough from every name already there.
+    # Best known means the most shops within 600 m, with a head start for those that have an article in Wikipedia or an entry in Wikidata.
     minor = [x for x in places if x[4] in WEIGHT and x[4] not in TOWNS]
-    shopping = re.compile(r"\b(Village|Corners?|Plaza|Centre)$")
-    for n, k, lon, lat, p, _ in sorted(minor, key=lambda x: (WEIGHT[x[4]], bool(shopping.search(x[0])), x[0])):
-        gap = min((math.hypot((x - lon) * 73, (y - lat) * 111) for x, y in named), default=99)  # in km
-        zoom = max(12 if gap >= 1.2 else 13 if gap >= 0.6 else 14, 13 if shopping.search(n) else 12)
-        if zoom == 12:
-            named.append((lon, lat))
-        labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "z": zoom, "s": zoom}, zoom))
+    spots = [to_utm(Point(x[2], x[3])) for x in minor]
+    shops = shapely.STRtree([to_utm(Point(p)) for p in centre])
+    fame = [len(shops.query(spot, "dwithin", 600)) + 60 * (x[0] in known) + 100 * (x[4] == "suburb") for x, spot in zip(minor, spots)]
+    shopping = re.compile(r"\b(Village|Corners?|Plaza|Centre)$")  # often a few blocks of shops
+    waiting = sorted(range(len(minor)), key=lambda i: (-fame[i], minor[i][0]))
+    near = [(x[2], to_utm(x[0]), x[1]["n"]) for x in labels]
+    for zoom, apart in (11, 5000), (12, 2200), (13, 1200), (14, 600), (15, 0):
+        at = np.array([(p.x, p.y) for z, p, _ in near if z <= zoom])
+        later = []
+        for i in waiting:
+            (n, k, lon, lat, p, _), here = minor[i], (spots[i].x, spots[i].y)
+            gap = np.hypot(*(at - here).T).min() if len(at) else 1e9
+            if gap < apart or (zoom < 13 and shopping.search(n)):
+                later.append(i)
+                continue
+            if any(n == other and spots[i].distance(spot) < 2000 for _, spot, other in near):
+                continue  # on the map twice
+            near.append((zoom, spots[i], n))
+            at = np.vstack([at.reshape(-1, 2), here])
+            labels.append((Point(lon, lat), {"n": n, "w": WEIGHT[p], "k": k, "z": zoom, "s": -fame[i]}, min(14, zoom)))
+        waiting = later
+        print(f"neighbourhoods by zoom {zoom}:", sum(x[1]["w"] in (2, 3) for x in labels))
     # Parks, lakes and beaches by their size in hectares, so that a pond or a corner park doesn't take the place of a landmark.
     for n, k, lon, lat, p, size in places:
         if p not in WEIGHT and k in ("Park", "Beach", "Lake"):

@@ -66,7 +66,7 @@ function style(regions, c) {
       // Main streets are what people find their way by, so they are named from further out, and before parks.
       { id: 'main-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 12, filter: ['all', ['!=', ['get', 'n'], ''], ['>=', ['get', 'r'], ['step', ['zoom'], 4, 13, 3]]],
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 400, 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12.5, 'text-padding': 6, 'symbol-sort-key': ['-', 0, ['get', 'r']] }, paint: text(c.street_name) },
-      labels('areas', ['in', 'w', 2, 3], 13.5, c.area, { 'text-padding': 8, 'symbol-sort-key': ['coalesce', ['get', 's'], 0] }),
+      labels('areas', ['all', ['in', ['get', 'w'], ['literal', [2, 3]]], due], 13.5, c.area, { 'text-padding': 8, 'symbol-sort-key': ['coalesce', ['get', 's'], 0] }),
       labels('towns', ['<=', 'w', 1], ['step', ['get', 'z'], 17, 9, 15.5, 10, 14], c.town, { 'symbol-sort-key': ['get', 's'] }), // z: the zoom it is named from, s: the bigger the town, the lower
       // The ride goes over the place names, whose outlines would otherwise break it up.
       { id: 'others', type: 'line', source: 'others', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.other, 'line-width': 2.5, 'line-opacity': 0.75 } },
