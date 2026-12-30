@@ -72,13 +72,13 @@ test('Vancouver addresses are found however the direction is written', () => {
 test('every region has its files, and regions do not overlap', () => {
   const regions = read('regions.json');
   for (const r of regions) for (const key of ['graph', 'places', 'businesses', 'addresses']) assert.ok(fs.existsSync(new URL(`../${r[key]}`, import.meta.url)), r[key]);
-  // Two boxes may overlap when one of the regions is an area drawn inside its box, but then none of its corners may be in the other.
-  for (const a of regions) for (const b of regions) {
-    if (a === b) continue;
-    const corners = a.area || [[a.bbox[0], a.bbox[1]], [a.bbox[2], a.bbox[1]], [a.bbox[2], a.bbox[3]], [a.bbox[0], a.bbox[3]]];
-    if (b.area) continue; // checked the other way round
-    for (const [lon, lat] of corners) assert.ok(lon <= b.bbox[0] || lon >= b.bbox[2] || lat <= b.bbox[1] || lat >= b.bbox[3], `${a.id} reaches into ${b.id}`);
-  }
+  // Boxes may overlap where a region is an area drawn inside its box, but no spot may be in two regions.
+  const inside = (r, lon, lat) => lon > r.bbox[0] && lon < r.bbox[2] && lat > r.bbox[1] && lat < r.bbox[3] && (!r.area || r.area.reduce((odd, [ax, ay], i) => {
+    const [bx, by] = r.area[(i + 1) % r.area.length];
+    return (ay > lat) !== (by > lat) && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax ? !odd : odd;
+  }, false));
+  const names = (lon, lat) => regions.filter((r) => inside(r, lon, lat)).map((r) => r.id);
+  for (let lon = -124.3; lon < -121.5; lon += 0.0037) for (let lat = 48.2; lat < 49.5; lat += 0.0037) assert.ok(names(lon, lat).length < 2, `${lon}, ${lat} is in ${names(lon, lat)}`);
 });
 
 test('one search covers every region, closest first', () => {

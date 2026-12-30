@@ -4,7 +4,7 @@ Plans easy bike rides on calm streets and trails, with a kid in tow or for a slo
 where to (or nowhere, for a loop), any stops on the way, how long, and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file.
 
-It covers Greater Victoria, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
@@ -38,9 +38,9 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 
 ## Regions
 The app uses the region the phone is in, or the one where you put the start or the destination. Until it knows, it uses the last one.
-Only that region's roads and places are downloaded at first: about 2 MB for Victoria and 12 MB for Vancouver, plus the parts of the map you look at.
-The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1 MB for Victoria, 5 MB for Vancouver).
-**Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (1 MB for Victoria, 7 MB for Vancouver).
+Only that region's roads and places are downloaded at first: about 4 MB for Vancouver Island and 12 MB for Vancouver, plus the parts of the map you look at.
+The search covers every region at once. The other regions' places are downloaded the first time someone taps From or To (about 1.5 MB for Vancouver Island, 5 MB for Vancouver).
+**Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (2 MB for Vancouver Island, 7 MB for Vancouver).
 Rides stay within one region, and on one island within the Gulf Islands: ferries are not used.
 
 One map (`data/map.pmtiles`) lies under all of them, from Port Angeles to Squamish and from Nanaimo to Hope. Outside the regions it is only a map, with no rides.
@@ -49,7 +49,7 @@ A region is a box, or an area drawn inside its box where the box would take in a
 
 | Region | Covers | Traffic counts |
 |---|---|---|
-| Greater Victoria | Sooke to Oak Bay, up to Swartz Bay | Victoria and Saanich |
+| Southern Vancouver Island | Sooke and Victoria to Nanaimo and Lantzville, and inland to Lake Cowichan and Honeymoon Bay. Not Youbou, Port Renfrew or anything past Lantzville | Victoria and Saanich. Everywhere else traffic is estimated |
 | Gulf Islands | Salt Spring, Galiano, Mayne, North and South Pender, Saturna, Thetis and Gabriola. Not the islands without a public ferry, nor Penelakut Island, which is the Penelakut Tribe's reserve | None, so all traffic is estimated |
 | Greater Vancouver | West Vancouver and Tsawwassen to Chilliwack and Agassiz, on both sides of the Fraser. Not Bowen Island or Hope | None: the City of Vancouver's open data has count locations but not the counts, so all traffic there is estimated from the kind of road |
 
@@ -71,8 +71,11 @@ The results split these further by bike lane: path or trail, separated lane, pai
 quiet street, some traffic, and busy with no lane. A path that OpenStreetMap draws beside a street
 counts as a separated lane if it is for bikes only. One shared with people walking counts as a path.
 
-Calm streets on a signed bike route cost a little less than the ones beside them, and back alleys cost more. (Victoria's file was made before
-these two were recorded, so they start there when it is next rebuilt.)
+Calm streets on a signed bike route cost a little less than the ones beside them, and back alleys cost more.
+
+A highway (a trunk road, or any busy road signed 80 km/h or more) costs two and a half times what a busy street does, so a ride from Victoria to Duncan
+takes the Sooke Hills and Cowichan Valley trails and not the Malahat. It is still offered when the other ways are much longer, unless busy roads are off.
+Only Southern Vancouver Island's file has this so far; the others get it when they are next rebuilt.
 
 "Colour roads" shows every road on the map by these kinds. It is drawn from the file the route finder already has, so it downloads nothing more.
 Driveways, parking lots, rough trails and places to walk the bike are left out, and a lane in one direction only counts as a lane.
@@ -99,6 +102,7 @@ A start or end cut off by busy roads moves to the closest street or path that co
 Stairs, sidewalks and difficult mountain bike trails are never used. Turn restrictions are not checked.
 Ride times come from typical weights and power, not from measured rides: a relaxed 17 km/h on the flat for a regular bike,
 slower on gravel and uphill, with a little won back going down.
+Where there is no lidar, as west of Shawnigan Lake, heights come from a 30 m model and hills there are rougher guesses.
 Heights come from 4 m lidar squares, smoothed along each road or trail so that a bank beside it doesn't count as a hill.
 Main roads and old railways are smoothed over longer stretches, because they are built without short steep ramps.
 

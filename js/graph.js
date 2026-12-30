@@ -9,7 +9,7 @@
 export const AWAY = 0, QUIET = 1, SOME = 2, BUSY = 3;
 export const SIGNAL = 1, CROSS_MARKED = 2, CROSS_BARE = 4, CYCLE_GATE = 8;
 export const PAVED = 0, GRAVEL = 1, ROUGH = 2, UNKNOWN = 3;
-const CAN_FORWARD = 1, CAN_BACK = 2, WALK = 4, BESIDE = 8, LINK = 16, HEAVY = 128, TRAIL = 256, ROUTE = 512, SEPARATED = 1024;
+const CAN_FORWARD = 1, CAN_BACK = 2, WALK = 4, BESIDE = 8, LINK = 16, HEAVY = 128, TRAIL = 256, ROUTE = 512, SEPARATED = 1024, HIGHWAY = 2048;
 
 const TYPES = { u1: Uint8Array, u2: Uint16Array, u4: Uint32Array, i2: Int16Array, i4: Int32Array };
 const PER_EDGE = ['a', 'b', 'len', 'up', 'down', 'steepUp', 'steepDown', 'maxUp', 'maxDown', 'way', 'calm',
@@ -123,6 +123,8 @@ export const isTrail = (g, d) => !!(g.way[d >> 1] & TRAIL);
 export const isRoute = (g, d) => !!(g.way[d >> 1] & ROUTE);
 /** A separated bike lane that the map draws as a path of its own beside the street. */
 export const isSeparated = (g, d) => bikeLane(g, d) === 2 || !!(g.way[d >> 1] & SEPARATED);
+/** A busy road that is also a fast one, such as the Malahat. Files made before this was recorded have none. */
+export const isHighway = (g, d) => !!(g.way[d >> 1] & HIGHWAY);
 export const streetName = (g, d) => g.names[g.name[d >> 1]];
 
 /** Points along a directed edge as [lon, lat]. */

@@ -9,6 +9,7 @@ const SAME = { street: 'st', saint: 'st', avenue: 'ave', road: 'rd', drive: 'dr'
   ubc: 'university british columbia', sfu: 'simon fraser university', kits: 'kitsilano', childrens: 'children', vgh: 'vancouver general hospital' };
 const split = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map((w) => SAME[w] ?? w).join(' ').split(' ').filter(Boolean);
 const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc',
+  'duncan', 'cowichan', 'crofton', 'chemainus', 'ladysmith', 'nanaimo', 'lantzville',
   'vancouver', 'burnaby', 'richmond', 'surrey', 'delta', 'langley', 'coquitlam', 'westminster',
   'abbotsford', 'chilliwack', 'mission', 'agassiz']);
 // Kinds that cover enough ground for two lists to put them hundreds of metres apart.
@@ -125,12 +126,13 @@ export function placeSearch(places, addresses) {
 export function searchAll(searches, query, near) {
   if (plain(query.trim()).length < 2) return [];
   const each = (look) => searches.flatMap((search) => look(search).map((row) => (Array.isArray(row) ? [row[0], { ...row[1], from: search }] : { ...row, from: search })));
-  let homes = [];
+  let homes = [], far = false; // far: no house on such a street has a number near this one
   if (/^\s*\d/.test(query)) {
     homes = each((s) => s.homes(query));
     if (!homes.length) {
       homes = each((s) => s.closest(query));
-      if (homes.some((h) => !h.rank[0])) homes = homes.filter((h) => !h.rank[0]); // a number far down a street of that name elsewhere
+      far = homes.every((h) => h.rank[0]);
+      if (!far) homes = homes.filter((h) => !h.rank[0]); // a number far down a street of that name elsewhere
     }
     // The better match first, then the closer region. Within a region they are in order already.
     if (searches.length > 1) {
@@ -139,12 +141,14 @@ export function searchAll(searches, query, near) {
     }
   }
   const best = (loose) => each((s) => s.named(query, near, loose)).sort((a, b) => a[0] - b[0]).slice(0, 6).map(([, p]) => p);
-  let places = homes.length < 4 ? best(false) : []; // some places start with a number too
+  let places = homes.length < 4 || far ? best(false) : []; // some places start with a number too
   if (!homes.length && !places.length) places = best(true);
   // Branches with the same name are told apart by their street.
   const rows = places.map((p) => ({ name: p.name, at: p.at, from: p.from,
-    kind: p.street && (p.kind === 'Street' || places.some((o) => o !== p && o.text === p.text)) ? p.street : p.kind }));
-  return [...homes, ...rows].slice(0, 6).map(({ name, kind, at, from }) => (searches.length > 1 ? { name, kind, at, region: searches.indexOf(from) } : { name, kind, at }));
+    kind: p.street && p.kind !== 'Town' && (p.kind === 'Street' || places.some((o) => o !== p && o.text === p.text)) ? p.street : p.kind }));
+  // "17 mile" is the 17 Mile House, not the closest number on Mile End Road.
+  const typed = split(query).join(' '), meant = far ? rows.filter((_, i) => places[i].text.startsWith(typed)) : [];
+  return [...meant, ...homes, ...rows.filter((r) => !meant.includes(r))].slice(0, 6).map(({ name, kind, at, from }) => (searches.length > 1 ? { name, kind, at, region: searches.indexOf(from) } : { name, kind, at }));
 }
 
 /** A short name for a ride that calls at places the rider chose, in order. */

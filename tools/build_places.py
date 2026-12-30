@@ -155,7 +155,7 @@ KINDS = {"hospital": "Hospital", "dental_clinic": "Dentist", "pharmacy_and_drug_
 
 
 # Towns that are also first names.
-PLACE_WORDS = {"victoria", "sidney", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour"}
+PLACE_WORDS = {"victoria", "sidney", "duncan", "richmond", "langley", "delta", "surrey", "vancouver", "granville", "newton", "seymour"}
 
 
 def someone(name):
@@ -169,7 +169,8 @@ def someone(name):
     return not TRADE & set(words) and (any(given) or any(len(w) == 1 for w in words))
 
 
-CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
+CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|Mill Bay|Cobble Hill|Shawnigan Lake|Cowichan Bay|Duncan|" \
+         "Lake Cowichan|Crofton|Chemainus|Ladysmith|Nanaimo|Lantzville|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
          "(Port )?Coquitlam|Port Moody|New Westminster|White Rock|" \
          "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz"
 
