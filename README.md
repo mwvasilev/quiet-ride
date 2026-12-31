@@ -4,13 +4,13 @@ Plans easy bike rides on calm streets and trails, with a kid in tow or for a slo
 where to (or nowhere, for a loop), any stops on the way, how long (a time or a distance, or a range of either), and how much you mind traffic, hills and dull scenery. It shows up to three
 rides with their trade-offs, and **Show others** brings three more that are plainly different. Start one and the map follows you, with the next turn shown and spoken. It can also save a GPX file, or share the ride with friends as a link.
 
-It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, and Greater Vancouver out to Chilliwack, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
+It covers Vancouver Island from Victoria to Nanaimo, the Gulf Islands, Greater Vancouver out to Chilliwack, and Squamish and Whistler, BC: [mwvasilev.github.io/quiet-ride](https://mwvasilev.github.io/quiet-ride/).
 Two other areas have a page and a map of their own: [Toronto, the rest of the GTA and Hamilton](https://lemonsqueezy.app/toronto/), and [Ottawa and Gatineau](https://lemonsqueezy.app/ottawa/) with the towns and rail trails around them.
 
 It has two looks: lemon by day, and metal mode, which is the dark one. It follows the phone's setting, and tapping the logo changes it (on a wide screen, the button at the foot of the panel).
 
 A new rider is asked where they want to ride, and the app remembers it. "How it works", at the foot of the panel or in the road types on a phone,
-explains the app and why it was built, and has "Ride somewhere else" to change the area. Each area has a direct link, which skips the question: `/vancouver`, `/vancouver-island`, `/toronto` and `/ottawa`.
+explains the app and why it was built, and has "Ride somewhere else" to change the area. Each area has a direct link, which skips the question: `/vancouver`, `/squamish-whistler`, `/vancouver-island`, `/toronto` and `/ottawa`.
 The Gulf Islands have no button there: being on one, or searching for a place on one, opens them.
 
 **It never calls a ride safe.** It says what is known about traffic, lanes, surface and hills, and what is estimated.
@@ -53,7 +53,7 @@ No build step. `node tools/serve.mjs`, then open http://localhost:8080. (`python
 | `js/storm.js` | Thunder and lightning for a switch to metal mode |
 | `js/map.js`, `js/app.js`, `css/app.css` | The map and the page |
 | `js/place.js` | Which regions and which map each page has |
-| `vancouver/`, `vancouver-island/`, `toronto/`, `ottawa/` | A page for each area, for direct links, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
+| `vancouver/`, `squamish-whistler/`, `vancouver-island/`, `toronto/`, `ottawa/` | A page for each area, for direct links, made from `index.html` by `node tools/build_pages.mjs`. Edit `index.html` and run that |
 | `js/places.js`, `js/addr.js`, `js/search-worker.js` | Search, across every region and off the main thread; `addr.js` comes from [isitsoup](https://github.com/mwvasilev/isitsoup) |
 
 GitHub Pages lets browsers keep files for ten minutes. So that an update never mixes old and new ones, the page asks whether its files have changed
@@ -66,7 +66,7 @@ The search covers every region at once. The other regions' places are downloaded
 **Colour roads** colours whichever region is on the screen, and downloads another region's roads the first time it is looked at (2 MB for Vancouver Island, 7 MB for Vancouver).
 Rides stay within one region, and on one island within the Gulf Islands: ferries are not used.
 
-One map (`data/map.pmtiles`) lies under all of them, from Port Angeles to Squamish and from Nanaimo to Hope. Outside the regions it is only a map, with no rides.
+One map (`data/map.pmtiles`) lies under all of them, from Port Angeles to Pemberton and from Nanaimo to Hope. Outside the regions it is only a map, with no rides.
 Towns are named in order of how many shops and services are within a kilometre, so Sidney comes before Central Saanich and a hamlet waits until you zoom in.
 Parks, lakes and beaches are named in order of size, neighbourhoods a few at a time with the best known first, and main streets before both.
 A region is a box, or an area drawn inside its box where the box would take in a neighbour's roads.
@@ -76,6 +76,10 @@ A region is a box, or an area drawn inside its box where the box would take in a
 | Southern Vancouver Island | Sooke and Victoria to Nanaimo and Lantzville, and inland to Lake Cowichan and Honeymoon Bay. Not Youbou, Port Renfrew or anything past Lantzville | Victoria and Saanich. Everywhere else traffic is estimated |
 | Gulf Islands | Salt Spring, Galiano, Mayne, North and South Pender, Saturna, Thetis and Gabriola. Not the islands without a public ferry, nor Penelakut Island, which is the Penelakut Tribe's reserve | None, so all traffic is estimated |
 | Greater Vancouver | West Vancouver and Tsawwassen to Chilliwack and Agassiz, on both sides of the Fraser. Not Bowen Island or Hope | None: the City of Vancouver's open data has count locations but not the counts, so all traffic there is estimated from the kind of road |
+| Squamish and Whistler | Furry Creek and Britannia Beach to Squamish, Brackendale and Whistler, up to Emerald Estates. Not Lions Bay or Pemberton | None, so all traffic is estimated |
+
+Between Squamish and Whistler the parts of the Sea to Sky Trail fit for a trailer don't join up in OpenStreetMap, so a ride from one to the other has about 30 km of Highway 99 in it,
+and "No busy roads" finds no way. Lidar covers the towns and part of the valley, and the rest of the heights are from the 30 m model. Snow on the trails is not known to the app.
 
 Inside the City of Vancouver, the bike lanes were checked against the city's own bikeways data (November 2026, used only as a check): 96% of its protected
 lanes by length are a path or separated lane here, 99% of its painted lanes have at least a painted lane, and 99% of its local street bikeways are quiet or better.
@@ -122,7 +126,7 @@ Calm streets on a signed bike route cost a little less than the ones beside them
 
 A highway (a trunk road, or any busy road signed 80 km/h or more) costs two and a half times what a busy street does, so a ride from Victoria to Duncan
 takes the Sooke Hills and Cowichan Valley trails and not the Malahat. It is still offered when the other ways are much longer, unless busy roads are off.
-Only the files for Southern Vancouver Island, Toronto and Ottawa have this so far; the others get it when they are next rebuilt.
+Only the files for Southern Vancouver Island, Squamish and Whistler, Toronto and Ottawa have this so far; the others get it when they are next rebuilt.
 
 "Colour roads" shows every road on the map by these kinds. It is drawn from the file the route finder already has, so it downloads nothing more.
 Driveways, parking lots, rough trails and places to walk the bike are left out, and a lane in one direction only counts as a lane.
@@ -190,7 +194,7 @@ and Lake Ontario, which no extract holds whole, from `tools/fetch_lakes.py`. Ott
 | Traffic counts, Ottawa | City of Ottawa, [Transportation Midblock Volume](https://open.ottawa.ca/), 2022 to 2025. Contains information licensed under the Open Government Licence – City of Ottawa. Made with `tools/ottawa_counts.py` |
 | Traffic counts, Gatineau | Ville de Gatineau, [Débits de circulation](https://www.donneesquebec.ca/recherche/dataset/debits-de-circulation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: street names come from OpenStreetMap. Made with `tools/quebec_counts.py EXTRACT.osm.pbf` |
 | Traffic, Quebec's numbered roads | Ministère des Transports et de la Mobilité durable du Québec, [Débit de circulation](https://www.donneesquebec.ca/recherche/dataset/debit-de-circulation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: road sections are turned into points. Made with the same tool |
-| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver, Toronto and Ottawa lists are the register alone |
+| Addresses | Adapted from Statistics Canada, National Address Register, December 2026. This does not constitute an endorsement by Statistics Canada of this product. Contains information licenced under the Open Government Licence – District of Saanich. The Greater Vancouver, Squamish and Whistler, Toronto and Ottawa lists are the register alone |
 
 No Capital Regional District bike map data is used, because its terms don't allow it.
 

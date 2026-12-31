@@ -185,7 +185,7 @@ def someone(name):
 CITIES = "Victoria|Saanich|Sidney|Sooke|Langford|Brentwood Bay|Mill Bay|Cobble Hill|Shawnigan Lake|Cowichan Bay|Duncan|" \
          "Lake Cowichan|Crofton|Chemainus|Ladysmith|Nanaimo|Lantzville|(North |West )?Vancouver|Burnaby|Richmond|Surrey|Delta|Langley|" \
          "(Port )?Coquitlam|Port Moody|New Westminster|White Rock|" \
-         "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz|" \
+         "Maple Ridge|Pitt Meadows|Mission|Abbotsford|Chilliwack|Agassiz|Squamish|Whistler|Garibaldi Highlands|Brackendale|Britannia Beach|" \
          "Toronto|(North |East )?York|Scarborough|Etobicoke|Mississauga|Brampton|Caledon|Bolton|Vaughan|Woodbridge|Maple|Thornhill|Concord|" \
          "Richmond Hill|Markham|Unionville|Stouffville|Aurora|Newmarket|King City|Georgina|Keswick|Pickering|Ajax|Whitby|Oshawa|Bowmanville|" \
          "Uxbridge|Port Perry|Oakville|Burlington|Milton|Georgetown|Acton|Hamilton|Dundas|Ancaster|Stoney Creek|Waterdown|" \

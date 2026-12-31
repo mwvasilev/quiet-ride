@@ -8,4 +8,7 @@
  { "id": "gulf", "name": "the Gulf Islands", "bbox": [-123.9, 48.72, -123.0, 49.225], "center": [-123.499, 48.855],
    "area": [[-123.9, 49.225], [-123.8, 49.225], [-123.7, 49.17], [-123.62, 49.13], [-123.45, 49.0], [-123.25, 48.93], [-123.0, 48.8], [-123.0, 48.76], [-123.15, 48.73], [-123.235, 48.72], [-123.545, 48.72], [-123.55, 48.74], [-123.565, 48.78], [-123.575, 48.82], [-123.6, 48.88], [-123.66, 48.93], [-123.7, 48.95], [-123.725, 49.0], [-123.725, 49.04], [-123.775, 49.1], [-123.815, 49.134], [-123.825, 49.14], [-123.86, 49.158], [-123.885, 49.17]],
    "graph": "data/gulf.graph.gz", "places": "data/gulf.places.json", "businesses": "data/gulf.businesses.json",
-   "addresses": "data/gulf.addresses.json" }]
+   "addresses": "data/gulf.addresses.json" },
+ { "id": "squamish", "name": "Squamish and Whistler", "bbox": [-123.35, 49.55, -122.8, 50.2], "center": [-123.155, 49.701],
+   "graph": "data/squamish.graph.gz", "places": "data/squamish.places.json", "businesses": "data/squamish.businesses.json",
+   "addresses": "data/squamish.addresses.json" }]
