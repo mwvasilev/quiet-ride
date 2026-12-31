@@ -125,8 +125,7 @@ export function rideScreen({ map, list, distance, duration, voice, north, onEnd 
     else if (step.away <= EARLY && step.away > NOW + 25) tell(`${step.index} early`, `In ${Math.round(step.away / 10) * 10} metres, ${lower(aloud(step))}`);
   }
 
-  const problem = (kind) => show(DOTS, kind === 'denied' ? 'No location' : 'Finding you…',
-    kind === 'denied' ? 'Allow location for this site in the browser, then start again' : 'Waiting for a GPS signal');
+  const problem = (kind, help) => (kind === 'denied' ? show(DOTS, 'No location', help) : show(DOTS, 'Finding you…', 'Waiting for a GPS signal'));
 
   // Stop using the phone, but leave the screen up so the rider can see they arrived.
   function finish() {
