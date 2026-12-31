@@ -158,31 +158,28 @@ body:has(:is(#results,#sharing):not([hidden])) #colours-key,.typing:has(#plan:no
 
 
 .amount{display:flex;align-items:center;gap:12px;min-height:44px}
-#amount{font-size:19px;font-weight:700;white-space:nowrap;min-width:92px}
-input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--sign)}
+#amount{flex:none;width:106px;font-size:19px;font-weight:700;white-space:nowrap} /* always as wide, so that the slider never moves under a thumb */
 #pace-menu{flex:none;border:0;border-radius:11px;height:44px;padding:0 21px 0 9px;font-size:16px;font-weight:500;background:var(--fill) var(--down) no-repeat right 7px center/10px}
 #pace-menu:has(~#amount[hidden]){flex:1}
 #pace-menu>i{display:none} /* as wide as the choice that shows, so that the slider gets the rest */
-#pace.loop~#pace-menu{order:3}
-#pace:not(.loop)~#amount{min-width:0;font-size:17px}
-#track{flex:1;display:flex;min-width:0}
-#track[hidden]{display:none}
-/* A range has two sliders, one on the other, on a line of their own so that both handles are easy to grab. */
-.amount:has(#most:not([hidden])){flex-wrap:wrap;row-gap:0}
-.amount:has(#most:not([hidden])) #amount{flex:1}
-#track:has(#most:not([hidden])){order:4;flex:1 0 100%;position:relative;height:44px;--in:calc(14px + (100% - 28px)*var(--low));--out:calc(14px + (100% - 28px)*var(--high));
- background:linear-gradient(90deg,var(--line) var(--in),var(--sign) var(--in) var(--out),var(--line) var(--out)) no-repeat center/100% 8px}
-#track:has(#most:not([hidden])) input{position:absolute;inset:0;width:100%;appearance:none;background:none;pointer-events:none}
-#track input::-webkit-slider-thumb{pointer-events:auto}
-#track:has(#most:not([hidden])) input::-webkit-slider-thumb{appearance:none;width:28px;height:28px;border:3px solid var(--paper);border-radius:50%;background:var(--sign);box-shadow:0 1px 4px rgb(0 0 0/.35)}
-#track:has(#most:not([hidden])) input::-moz-range-thumb{pointer-events:auto;width:22px;height:22px;border:3px solid var(--paper);border-radius:50%;background:var(--sign)}
+#pace:not([hidden])~#amount{width:96px;font-size:17px}
+/* js/stretch.js. The ends of the bar are 16px in, and the grip is 25px from the knob, or from where the range ends. */
+#slider{--from:0;--to:0;flex:1;position:relative;height:44px;touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none;
+ --k:calc(16px + (100% - 52px)*var(--from));--g:calc(41px + (100% - 52px)*var(--to));background:linear-gradient(var(--line) 0 0) no-repeat center/calc(100% - 8px) 8px}
+#slider i{position:absolute;top:22px;border-radius:50%}
+#slider .band{left:var(--k);width:calc(var(--g) - var(--k));height:8px;margin-top:-4px;border-radius:0;background:var(--sign)}
+#slider .knob{left:var(--k);width:28px;height:28px;margin:-14px;border:3px solid var(--paper);background:var(--sign);box-shadow:0 1px 4px rgb(0 0 0/.35)}
+#slider .grip{left:var(--g);width:22px;height:22px;margin:-11px;border:2.5px solid var(--sign);background:var(--paper)}
+#slider .grip::after{content:"";position:absolute;left:4px;top:5px;width:7px;height:7px;border:solid var(--ink);border-width:2px 2px 0 0;rotate:45deg}
+#unit{white-space:nowrap}
 #whole{margin:0 2px 6px}
 /* Each button shows what is set now. js/menu.js makes the menus. */
 .data{display:none!important}
 .menu{display:grid;align-items:center;justify-items:start;text-align:left;white-space:nowrap}
 .menu>*{grid-area:1/1;font-style:normal}
 .menu>i{visibility:hidden}
-.menu-list{position:fixed;z-index:7;display:grid;gap:2px;padding:6px;border-radius:14px;background:var(--paper);box-shadow:0 0 0 1px var(--line),0 8px 28px rgb(0 0 0/.28)}
+/* Not fixed: an iPhone would colour the strip behind its clock to match the menu, but only as far as the menu goes. The body fills the screen anyway. */
+.menu-list{position:absolute;z-index:7;display:grid;gap:2px;padding:6px;border-radius:14px;background:var(--paper);box-shadow:0 0 0 1px var(--line),0 8px 28px rgb(0 0 0/.28)}
 .menu-list button{min-height:44px;border:0;border-radius:9px;background:none;padding:0 16px 0 36px;font-size:16px;text-align:left;white-space:nowrap}
 .menu-list button:is(:hover,:focus){background-color:var(--fill);outline:0}
 .menu-list button:focus-visible{outline:2px solid #f2b01e;outline-offset:-2px}
@@ -338,7 +335,7 @@ fieldset{border:0;margin:4px 0;padding:0}
  & .front h1{font-size:30px;letter-spacing:0}
  & .front h2{font-size:24px}
  & :is(#show-list,#sharing-stop){font-size:20px}
- & #amount{font-size:23px}
+ & #amount{font-size:20px}
  & #cards b{font-size:20px;letter-spacing:0}
  & #sheet{border-radius:0;box-shadow:0 -2px 0 var(--ink)}
  & :is(.ends,.chips>*,.main,#show-list,#share,#sharing-stop,#cards>button,.names span button,#more,#change,#locate,#colours-on,#colours-key,#pace-menu,#trip-menu,#add-stop,#stops button,.menu-list,.menu-list button,.field ul,#ride button){border-radius:3px}

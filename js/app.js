@@ -5,6 +5,7 @@ import { toGpx } from './gpx.js';
 import { rideScreen, underWay } from './ride.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
+import { stretchy } from './stretch.js';
 import { storm, hushStorm } from './storm.js';
 import { isLink, readLink } from './link.js';
 import { place, elsewhere } from './place.js';
@@ -34,7 +35,13 @@ const share = (part, whole) => {
 
 // Choices are remembered on this phone. Places are not, only which rides were shown (see remember()).
 const SAVED = 'quiet-ride-choices', SHOWN = 'quiet-ride-shown', LAST = `quiet-ride-region${place.keys}`;
-const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', minutes: 150, km: 40, range: false, ranges: {}, ...read() };
+const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', ...read() };
+// Before one slider did both, a set length and a range were kept apart.
+if (!choices.wanted) {
+  const { minutes = 150, km = 40, range, ranges = {} } = choices;
+  choices.wanted = { time: (range && ranges.time) || [minutes, minutes], km: (range && ranges.km) || [km, km] };
+}
+for (const old of ['minutes', 'km', 'range', 'ranges']) delete choices[old];
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
 if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
 const spots = { start: null, end: null }; // { at, name }
@@ -103,74 +110,49 @@ const isDirect = () => !!(spots.end || stops.length) && !stretch;
 
 // With somewhere to go, the ride is no longer than it needs to be until they set a time or a distance.
 function slider() {
-  const s = $('slider'), time = choices.unit === 'time', direct = isDirect(), somewhere = !!spots.end || !!stops.length;
-  const [low, high, step] = LIMITS[choices.unit];
-  Object.assign(s, { min: low, max: high, step });
-  const most = $('most'), [from, to] = span();
-  Object.assign(most, { min: low, max: high, step, hidden: !choices.range });
-  s.value = from;
-  most.value = to;
-  $('track').style.setProperty('--low', (from - low) / (high - low));
-  $('track').style.setProperty('--high', (to - low) / (high - low));
-  $('track').hidden = $('amount').hidden = direct;
-  $('pace').classList.toggle('loop', !somewhere);
-  $('pace').options[0].hidden = !somewhere;
-  $('pace').value = direct ? 'direct' : choices.unit + (choices.range ? '-range' : '');
+  const time = choices.unit === 'time', direct = isDirect(), somewhere = !!spots.end || !!stops.length;
+  setSlider(STEPS[choices.unit], span(), (v) => asked([v, v]));
+  $('slider').hidden = $('amount').hidden = direct;
+  $('pace').hidden = !somewhere;
+  $('pace').value = direct ? 'direct' : choices.unit;
+  $('unit').hidden = somewhere;
+  $('unit').textContent = time ? 'Use km' : 'Use time';
   $('amount').textContent = asked();
-  s.setAttribute('aria-label', choices.range ? 'At least' : 'How long');
-  s.setAttribute('aria-valuetext', asked([from, from]));
-  most.setAttribute('aria-valuetext', asked([to, to]));
   const back = form.elements.trip.value === 'back';
   $('whole').textContent = !spots.end || direct ? '' : back ? `${asked()} in all, there and back` : `${asked()} one way, ending there`;
   for (const refresh of menus) refresh();
 }
 
-const LIMITS = { time: [15, 360, 15], km: [2, 80, 2] }; // least, most and step
+// What the slider can be set to. The steps grow with the ride, because a quarter of an hour hardly matters on a long one and a thumb needs the room.
+const STEPS = {
+  time: [15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 210, 240, 270, 300, 330, 360],
+  km: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80],
+};
 /** The least and the most time or distance asked for. They are the same unless it is a range. */
-function span() {
-  const { unit } = choices, one = choices[unit === 'time' ? 'minutes' : 'km'];
-  return choices.range ? choices.ranges[unit] : [one, one];
-}
+const span = () => choices.wanted[choices.unit];
 /** That in words. */
 function asked([low, high] = span()) {
   if (choices.unit !== 'time') return low === high ? `${low} km` : `${low} to ${high} km`;
   if (low === high) return duration(low);
   if (high < 60) return `${low} to ${high} min`;
-  return low % 60 || high % 60 ? `${duration(low)} to ${duration(high)}`.replace(/( h \d+) min/g, '$1') : `${low / 60} to ${high / 60} hours`;
+  const short = (m) => `${Math.floor(m / 60) || ''}${['', '¼', '½', '¾'][(m % 60) / 15]}`;
+  return `${short(low)} to ${short(high)} h`;
 }
 
-$('slider').addEventListener('input', () => {
-  if (choices.range) return drag(0);
-  choices[choices.unit === 'time' ? 'minutes' : 'km'] = +$('slider').value;
+const setSlider = stretchy($('slider'), (pair) => {
+  choices.wanted = { ...choices.wanted, [choices.unit]: pair };
   slider();
   save();
 });
-$('most').addEventListener('input', () => drag(1));
-/** Move one end of the range. The ends push each other along, and stay a step apart. */
-function drag(end) {
-  const [low, high, step] = LIMITS[choices.unit], pair = [...span()];
-  pair[end] = end ? Math.max(low + step, +$('most').value) : Math.min(high - step, +$('slider').value);
-  pair[1 - end] = end ? Math.min(pair[0], pair[1] - step) : Math.max(pair[1], pair[0] + step);
-  choices.ranges = { ...choices.ranges, [choices.unit]: pair };
-  slider();
-  save();
-}
-
-/** Set a unit, and whether it is a range. Going from one to the other keeps about the same length. */
-function setUnit(unit, range) {
-  const key = unit === 'time' ? 'minutes' : 'km', [low, high, step] = LIMITS[unit], one = choices[key], pair = choices.ranges[unit];
-  const within = pair && one >= pair[0] && one <= pair[1];
-  if (range && !within) {
-    const loose = unit === 'time' ? 30 : 10;
-    choices.ranges = { ...choices.ranges, [unit]: [Math.max(low, one - loose), Math.min(high, one + loose)] };
-  } else if (!range && choices.range && !within && pair) choices[key] = Math.round((pair[0] + pair[1]) / 2 / step) * step;
-  Object.assign(choices, { unit, range });
-}
 
 $('pace').addEventListener('change', () => {
   stretch = $('pace').value !== 'direct';
-  const [unit, range] = $('pace').value.split('-');
-  if (stretch) setUnit(unit, !!range);
+  if (stretch) choices.unit = $('pace').value;
+  slider();
+  save();
+});
+$('unit').addEventListener('click', () => {
+  choices.unit = choices.unit === 'time' ? 'km' : 'time';
   slider();
   save();
 });
