@@ -3,6 +3,7 @@ import { createMap, KINDS } from './map.js';
 import { DEFAULTS, BIKES } from './finder.js';
 import { toGpx } from './gpx.js';
 import { rideScreen, underWay } from './ride.js';
+import { howToAllow } from './phone.js';
 import { directionsList } from './directions.js';
 import { menu } from './menu.js';
 import { stretchy } from './stretch.js';
@@ -304,7 +305,8 @@ function locate() {
       if (home !== region && !(picked && offered) && !spots.start && !spots.end) useRegion(home);
       if (inside(at)) $('start').placeholder = 'Where I am';
       done('');
-    }, () => done('Your location is off. Allow it in the browser, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    }, async (error) => done(error.code === 1 ? `Your location is off. ${await howToAllow()}. Or type a start or tap the map.`
+      : 'Your location can’t be found right now. Try again, type a start, or tap the map.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   });
 }
 
