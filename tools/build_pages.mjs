@@ -6,6 +6,7 @@ const root = new URL('../', import.meta.url);
 /** The areas on the first screen: address -> which map (js/place.js), which region of it, and what to call it. */
 export const AREAS = {
   vancouver: { place: 'bc', region: 'vancouver', name: 'Vancouver', where: 'around Vancouver' },
+  'squamish-whistler': { place: 'bc', region: 'squamish', name: 'Squamish and Whistler', where: 'around Squamish and Whistler' },
   'vancouver-island': { place: 'bc', region: 'victoria', name: 'Vancouver Island', where: 'on Vancouver Island' },
   toronto: { place: 'toronto', region: 'toronto', name: 'Toronto', where: 'around Toronto' },
   ottawa: { place: 'ottawa', region: 'ottawa', name: 'Ottawa', where: 'around Ottawa and Gatineau' },

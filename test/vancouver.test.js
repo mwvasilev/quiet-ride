@@ -78,7 +78,7 @@ test('every region has its files, and regions do not overlap', () => {
     return (ay > lat) !== (by > lat) && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax ? !odd : odd;
   }, false));
   const names = (lon, lat) => regions.filter((r) => inside(r, lon, lat)).map((r) => r.id);
-  for (let lon = -124.3; lon < -121.5; lon += 0.0037) for (let lat = 48.2; lat < 49.5; lat += 0.0037) assert.ok(names(lon, lat).length < 2, `${lon}, ${lat} is in ${names(lon, lat)}`);
+  for (let lon = -124.3; lon < -121.5; lon += 0.0037) for (let lat = 48.2; lat < 50.3; lat += 0.0037) assert.ok(names(lon, lat).length < 2, `${lon}, ${lat} is in ${names(lon, lat)}`);
 });
 
 test('one search covers every region, closest first', () => {

@@ -30,10 +30,16 @@
       "Gabriola Island": { "at": [-123.8, 49.165], "small": true }
     }
   },
+  "squamish": {
+    "name": "Squamish and Whistler",
+    "utm": 32610,
+    "bbox": [-123.35, 49.55, -122.8, 50.2],
+    "center": [-123.155, 49.701]
+  },
   "map": {
     "name": "The map under every region",
     "utm": 32610,
-    "bbox": [-124.2, 48.1, -121.5, 49.7]
+    "bbox": [-124.2, 48.1, -121.5, 50.45]
   },
   "toronto": {
     "name": "the GTA and Hamilton",

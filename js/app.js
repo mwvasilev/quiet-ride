@@ -201,7 +201,7 @@ const inside = ([lon, lat], { bbox, area } = region) => lon > bbox[0] && lon < b
     return (ay > lat) !== (by > lat) && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax ? !odd : odd;
   }, false));
 const OUTSIDE = 'You’re outside';
-const covered = () => regions.map((r) => r.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+const covered = () => regions.map((r) => r.name).join(', ').replace(/, ([^,]*)$/, ', and $1');
 const regionAt = (at) => regions.find((r) => inside(at, r));
 const say = (message, loud = false) => {
   $('where').textContent = message;

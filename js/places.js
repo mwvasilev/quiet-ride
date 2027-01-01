@@ -14,7 +14,7 @@ const split = (s) => plain(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(
 const CITY = new Set(['victoria', 'saanich', 'langford', 'sidney', 'sooke', 'colwood', 'esquimalt', 'bc',
   'duncan', 'cowichan', 'crofton', 'chemainus', 'ladysmith', 'nanaimo', 'lantzville',
   'vancouver', 'burnaby', 'richmond', 'surrey', 'delta', 'langley', 'coquitlam', 'westminster',
-  'abbotsford', 'chilliwack', 'mission', 'agassiz',
+  'abbotsford', 'chilliwack', 'mission', 'agassiz', 'squamish', 'whistler',
   'toronto', 'etobicoke', 'scarborough', 'york', 'mississauga', 'brampton', 'caledon', 'vaughan', 'markham', 'newmarket', 'aurora', 'pickering', 'ajax', 'whitby',
   'oshawa', 'oakville', 'burlington', 'milton', 'hamilton', 'dundas', 'ancaster', 'on', 'ontario',
   'ottawa', 'gatineau', 'hull', 'aylmer', 'kanata', 'nepean', 'orleans', 'gloucester', 'stittsville', 'manotick', 'rockland', 'arnprior', 'almonte', 'qc']);
