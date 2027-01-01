@@ -38,12 +38,18 @@ const SAVED = 'quiet-ride-choices', SHOWN = 'quiet-ride-shown', LAST = `quiet-ri
 const choices = { voice: true, ...DEFAULTS, bike: 'electric-trailer', unit: 'time', ...read() };
 // Before one slider did both, a set length and a range were kept apart.
 if (!choices.wanted) {
-  const { minutes = 150, km = 40, range, ranges = {} } = choices;
+  const { minutes = 90, km = 25, range, ranges = {} } = choices;
   choices.wanted = { time: (range && ranges.time) || [minutes, minutes], km: (range && ranges.km) || [km, km] };
 }
 for (const old of ['minutes', 'km', 'range', 'ranges']) delete choices[old];
 // "No busy roads" used to rule out painted bike lanes too. Now that is a choice of its own, which starts switched on.
-if (choices.version !== 2) Object.assign(choices, { version: 2, lane: true });
+if (!(choices.version >= 2)) choices.lane = true;
+// Rides used to start at 2 h 30 or 40 km, and those were saved along with any other choice. Whoever still has them gets the shorter start, once.
+if (!(choices.version >= 3)) {
+  const { time, km } = choices.wanted;
+  choices.wanted = { time: `${time}` === '150,150' ? [90, 90] : time, km: `${km}` === '40,40' ? [25, 25] : km };
+}
+choices.version = 3;
 const spots = { start: null, end: null }; // { at, name }
 let stops = []; // the same, for places to call at on the way, in any order
 const MOST_STOPS = 8;
